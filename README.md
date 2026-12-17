@@ -4,6 +4,10 @@ Türkçe kısa sahneler ve 11 eski filmin yeniden çizilmiş sürümleri. Kendi 
 
 **[Tarayıcıda stüdyoyu aç](https://github.com/codespaces/new?repo=1500045767)　·　[Senaryo testi](https://github.com/muspasha97/animasyon-gpt/actions/workflows/prova.yml)　·　[3B fizik testi](https://github.com/muspasha97/animasyon-gpt/actions/workflows/test.yml)**
 
+![On bir arşiv filminden hareketli kesitler](examples/sahneler.webp)
+
+*11 filmden 2,5 saniyelik sessiz kesitler. Sesli tam sürümler için stüdyoda Kaynak listesinden bir film seç.*
+
 ## Bir video dene
 
 1. [Codespaces](https://github.com/codespaces/new?repo=1500045767) sayfasında **main** dalını ve 2 çekirdekli makineyi seç. **Create codespace** ile başlat. İlk kurulum birkaç dakika sürebilir. Daha önce açtıysan en güncel sürümü almak için güncel main üzerinden başlat.
@@ -48,6 +52,6 @@ Kıyıdaki kırmızı tramvay için ayrıca 8 saniyelik **Sabah Seferi** örneğ
 
 ## Yazılım testleri
 
-- [Senaryo testi](https://github.com/muspasha97/animasyon-gpt/actions/workflows/prova.yml) → **Run workflow** → **metin** seç. Birden fazla çekimi `|` ile ayır veya arşiv film kimliği seç. GitHub Actions testte MP4 ve kontrol raporunu iki gün tutar. Bu iş akışının kodu main üzerinde değişince arşiv filmleri de süre, kare ve ses kontrolünden geçer.
-- [Fizik ve kamera testi](https://github.com/muspasha97/animasyon-gpt/actions/workflows/test.yml) → **Run workflow** ile 8, 20 veya 32 taşı dene. Son seçenek yalnızca simülasyonu doğrular. Summary içinde sonuçlara bak. Bu iş akışı değişince 8 taşlı test çalışır.
+- [Senaryo testi](https://github.com/muspasha97/animasyon-gpt/actions/workflows/prova.yml) → **Run workflow** → **metin** seç. Birden fazla çekimi `|` ile ayır veya arşiv film kimliği seç. GitHub Actions testte MP4 ve kontrol raporunu iki gün tutar. İş akışı veya arşiv çizim kodu main üzerinde değişince arşiv filmleri de süre, kare ve ses kontrolünden geçer.
+- [Fizik ve kamera testi](https://github.com/muspasha97/animasyon-gpt/actions/workflows/test.yml) → **Run workflow** ile 8, 20 veya 32 taşı dene. Son seçenek yalnızca simülasyonu doğrular. Summary içinde sonuçlara bak. Motor, panel, test dosyaları veya iş akışı değişince 8 taşlı test çalışır.
 - Otomatik işler yazılım doğrulaması içindir. Geliştirme önizlemesi için Codespaces kullan. Telegram ve Cloudflare bağlantısı yoktur.
