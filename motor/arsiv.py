@@ -45,7 +45,8 @@ class Studio:
         self.d=ImageDraw.Draw(self.im,"RGBA")
     def rect(self,x,y,w,h,c,r=0):
         if w<=0 or h<=0:return
-        if r:self.d.rounded_rectangle((x,y,x+w,y+h),r,c)
+        r=max(0,min(round(r),int(min(w,h)/2)-1))
+        if r:self.d.rounded_rectangle((round(x),round(y),round(x+w),round(y+h)),r,c)
         else:self.d.rectangle((x,y,x+w,y+h),c)
     def e(self,x,y,w,h,c):
         self.d.ellipse((x-w,y-h,x+w,y+h),c)

@@ -32,7 +32,8 @@ def paint(s,t):
     im=Image.new("RGB",(1280,720))
     d=ImageDraw.Draw(im)
     def rect(x,y,w,h,c,r=0):
-        if r: d.rounded_rectangle((x,y,x+w,y+h),r,c)
+        r=max(0,min(round(r),int(min(w,h)/2)-1))
+        if r:d.rounded_rectangle((round(x),round(y),round(x+w),round(y+h)),r,c)
         else: d.rectangle((x,y,x+w,y+h),c)
     def ellipse(x,y,w,h,c):
         d.ellipse((x-w,y-h,x+w,y+h),c)

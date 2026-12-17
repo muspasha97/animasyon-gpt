@@ -2,7 +2,7 @@ name: Fizik ve kamera testi
 on:
   push:
     branches: [main]
-    paths: [".github/workflows/test.yml"]
+    paths: ['.github/workflows/test.yml', 'motor/**', 'tests/**', 'izle.py', 'panel.html']
   workflow_dispatch:
     inputs:
       test:

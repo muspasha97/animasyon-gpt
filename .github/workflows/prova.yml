@@ -27,7 +27,7 @@ on:
         default: '3 sn kırmızı tramvay | 3 sn gün batımında vapur ve sarı balon'
   push:
     branches: [main]
-    paths: ['.github/workflows/prova.yml']
+    paths: ['.github/workflows/prova.yml', 'motor/arsiv.py', 'motor/sinema.py']
 permissions:
   contents: read
 jobs:
