@@ -1,0 +1,9 @@
+{
+  "title": "Son taş",
+  "shots": [
+    {"seconds":2,"prompt":"Macro product film, golden brass sphere rolls down the dark ramp to the right, accelerating under gravity. Track it closely. Keep the warm studio lights, reflections and teal fluted backdrop stable."},
+    {"seconds":1,"prompt":"Golden sphere rolls to the right, comes into contact with the base of the first teal domino and pushes it forward. Ball stays on the table, no intersection. Low macro camera."},
+    {"seconds":3,"prompt":"Track a tightly spaced line of jade and ivory dominoes falling from left to right. Each tile hits the next in sequence, pivoting around the lower edge. No spontaneous motion. Cinematic studio lighting."},
+    {"seconds":2,"prompt":"The final falling white domino knocks over the single red domino, which lands flat on the teal table and stops. Slowly pull back, retaining the full chain, warm highlights and architectural backdrop."}
+  ]
+}

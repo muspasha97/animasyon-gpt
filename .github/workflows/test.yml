@@ -1,0 +1,56 @@
+name: Fizik ve kamera testi
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/test.yml"]
+  workflow_dispatch:
+    inputs:
+      test:
+        description: Test senaryosu
+        type: choice
+        options:
+          - 'Kisa test - 8 tas, 2 saniye'
+          - 'Karsilastirma - 20 tas, 8 saniye'
+          - 'Fizik kontrolu - 32 tas, goruntusuz'
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: fizik-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Test ortamını kur
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends blender ffmpeg
+          python3 kare.py doctor
+      - name: Kurgu ve girdi testleri
+        run: python3 -m unittest discover -s tests -v
+      - name: Simülasyon ve video kontrolü
+        env:
+          MODE: ${{ inputs.test || 'Kisa test' }}
+        run: |
+          case "$MODE" in
+            Kisa*) python3 kare.py demo --quality test --duration 2 --count 8 ;;
+            Karsilastirma*) python3 kare.py demo --quality preview ;;
+            Fizik*) python3 kare.py demo --simulate --count 32 ;;
+            *) exit 1 ;;
+          esac
+          python3 kontrol.py >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: fizik-test
+          path: |
+            cikti/demo/*/physics.json
+            cikti/demo/*/kontrol.json
+            cikti/demo/*/film.mp4
+            cikti/demo/*/blender.log
+          retention-days: 1
