@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.env*
+.venv*/
+cikti/
+*.mp4
+*.wav
+*.safetensors
+*.gguf
+*.log
+.DS_Store
+Thumbs.db
