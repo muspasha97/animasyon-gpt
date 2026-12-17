@@ -1,7 +1,8 @@
 {
   "name": "Kare Atölyesi",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
-  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y --no-install-recommends blender ffmpeg python3",
+  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y --no-install-recommends blender ffmpeg python3 python3-pil python3-numpy fonts-dejavu-core",
+  "postStartCommand": "nohup /usr/bin/python3 -u izle.py > /tmp/kare-studio.log 2>&1 < /dev/null &",
   "forwardPorts": [8080],
-  "portsAttributes": {"8080": {"label": "Özel film önizlemesi", "onAutoForward": "notify"}}
+  "portsAttributes": {"8080": {"label": "Kare Atölyesi", "onAutoForward": "openBrowser"}}
 }

@@ -54,13 +54,13 @@ def sound(path, duration, clicks):
     for k in range(round(sr*duration)):
         t=k/sr
         if idx<len(clicks) and t>=clicks[idx]:
-            active.append((t,idx/(len(clicks)-1),rng.uniform(560,855),idx))
+            active.append((t,idx/max(1,len(clicks)-1),rng.uniform(560,855),idx))
             idx+=1
         while active and active[0][0] < t-.35:
             active.pop(0)
         fade=min(1,t*2,(duration-t)*1.55)
         hum=sum(math.sin(pi2*t*f) for f in (65.406,98,130.81,164.81,196.4))*.018
-        roll=min(1,t/clicks[0])**2*max(0,min(1,1-(t-clicks[0])*6))
+        roll=0 if not clicks else min(1,t/clicks[0])**2*max(0,min(1,1-(t-clicks[0])*6))
         base=hum+.042*roll*(math.sin(pi2*(52*t+21*t*t))+rng.uniform(-1,1)*.5)
         left=right=base
         for start,pan,f,i in active:

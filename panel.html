@@ -1,0 +1,40 @@
+<!doctype html><html lang="tr"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kare Atölyesi</title>
+<style>
+*{box-sizing:border-box}body{background:#0e1b21;color:#fcf3dd;font:16px/1.52 system-ui,sans-serif;margin:auto;width:min(1180px,92vw);padding:5vh 0}header,footer{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}header{border-bottom:1px solid #395059;padding-bottom:22px;margin-bottom:38px}b{color:#ffc775}h1{font:normal 37px Georgia,serif;margin:0}h2{font-size:14px;letter-spacing:2px;font-weight:600;color:#9acac2}main{display:grid;grid-template-columns:1fr 1.38fr;gap:34px}p,small,footer{color:#aec1c4}p,small{font-size:14px}select,textarea,button{color:inherit;background:#172931;border:1px solid #47606a;border-radius:10px;padding:13px;font:inherit}textarea,select{width:100%;margin:8px 0 12px}textarea{resize:vertical;min-height:175px}button{cursor:pointer}button:hover{border-color:#ffc775}button:disabled{opacity:.54;cursor:wait}#go{background:#ffc775;font-weight:750;width:100%;color:#14242c}section{min-width:0}video,.screen{width:100%;aspect-ratio:16/9;border-radius:13px;background:#071217}.screen{display:grid;place-items:center;overflow:hidden;border:1px solid #45616c}.screen>*{grid-area:1/1}#mark{color:#76939a;font:italic 32px Georgia,serif}.examples{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:16px}.examples button{font-size:13px;padding:7px 11px}footer{border-top:1px solid #395059;margin-top:32px;padding-top:18px;font-size:13px}#state{margin:14px 0 4px}#err{color:#ffb6a6}progress{accent-color:#ffbf61;width:100%}a{color:#a3e1d3}@media(max-width:840px){main{display:block}h1{font-size:30px}}
+</style>
+<header><h1><b>◩</b> Kare Atölyesi</h1><small>Animasyon stüdyosu　 /　 GitHub Codespaces</small></header>
+<main><section><h2>01　FİLMİNİ KUR</h2>
+<label>Kaynak<select id="film"><option value="">Kendi senaryom</option></select></label>
+<div id="editor"><label>Her satır bir çekim<textarea id="story" maxlength="1500">3 saniye sabah kırmızı tramvay sahilden geçsin.
+3 saniye gün batımında vapur ve sarı balon görünsün.</textarea></label>
+<div class="examples"><button data-p="3 saniye akşam kırmızı araba sola gitsin.">Araba</button><button data-p="3 saniye yağmurlu gecede sarı yelkenli.">Yağmur</button><button data-p="4 saniye mavi top zıplasın.">Top</button><button data-p="4 saniye 12 domino sırayla devrilsin.">3B domino</button></div>
+<p>Tramvay, araba, vapur, yelkenli ve balon için renk, yön, hız, yağmur, gece ve gün batımı seçebilirsin. Top ve domino için ayrı satırlar kullan. 1–4 çekim, çekim başına 2–12 sn, toplam 24 sn.</p></div>
+<label>Kalite<select id="quality"><option value="hizli">Hızlı önizleme</option><option value="hd">Detaylı görüntü</option></select></label>
+<button id="go" disabled>▶　Video üret</button><p id="err" role="alert"></p></section>
+<section><h2>02　GÖSTERİM</h2>
+<div class="screen"><div id="mark">İlk kareyi bekliyor</div><video hidden controls playsinline preload="metadata" id="player"></video></div>
+<div id="state" aria-live="polite">Bağlanıyor…</div><progress hidden></progress><small id="stats"></small>
+<p>Senaryo, desteklenen nesne ve hareketlerden sahne kurar. Arşiv filmleri özel çizimlerle hazırlanır. 3B domino için Blender çalışır ve süre uzayabilir.</p>
+<p>Son film burada kalır. Yeni video hazır olduğunda öncekinin yerini alır.</p></section></main>
+<footer>Üretim bu Codespace içinde gerçekleşir. İşin bitince Codespace’i durdur.<a href="https://github.com/codespaces" target="_blank" rel="noopener">Codespace’lerim ↗</a></footer>
+<script>
+const el=id=>document.getElementById(id), film=el('film'), go=el('go'), player=el('player');
+let version='';
+film.onchange=()=>el('editor').hidden=!!film.value;
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>el('story').value=b.dataset.p);
+async function poll(){
+ try{
+ const s=await (await fetch('/status')).json();
+ if(film.length===1)for(const [id,[title,time]] of Object.entries(s.films))film.add(new Option(title+' · '+time+' sn',id));
+ go.disabled=s.busy;go.textContent=s.busy?'Üretiliyor…':'▶　Video üret';
+ el('state').textContent=s.note;document.querySelector('progress').hidden=!s.busy;
+ if(version!==s.version){version=s.version;el('mark').hidden=true;player.hidden=false;player.src='/film.mp4?v='+version;const r=s.result;el('stats').textContent=r.width+' × '+r.height+'　·　'+r.seconds+' saniye　·　'+r.frames+' kare'}
+ }catch{el('state').textContent='Bağlantı bekleniyor…'}
+}
+go.onclick=async()=>{go.disabled=true;el('err').textContent='';
+ try{const response=await fetch('/render',{method:'POST',headers:{'Content-Type':'application/json','X-Studio':'%%KEY%%'},body:JSON.stringify({key:film.value,story:el('story').value,quality:el('quality').value})});const result=await response.json();el('err').textContent=result.error||''}
+ catch{el('err').textContent='İstek iletilemedi. Bağlantıyı kontrol et.'}await poll()};
+poll();setInterval(poll,1800);
+</script></html>

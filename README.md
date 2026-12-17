@@ -1,30 +1,53 @@
-# Kare Atölyesi · GitHub sürümü
+# Kare Atölyesi
 
-Bilgisayarına program veya model kurmadan fizik ve kamera kodunu test et. Bu sürümde testler Blender Bullet ve Cycles CPU kullanır. Bilgisayara model indirmen veya API anahtarı eklemen gerekmez. İş akışı dosyası main dalında değiştiğinde kısa test otomatik çalışır. Diğer testler elle başlatılır.
+Türkçe kısa sahneler ve 11 eski filmin yeniden çizilmiş sürümleri. Kendi bilgisayarına Python, model veya Blender kurman gerekmez.
 
-## GitHub Actions ile test
+**[Tarayıcıda stüdyoyu aç](https://github.com/codespaces/new?repo=1500045767)　·　[Senaryo testi](https://github.com/muspasha97/animasyon-gpt/actions/workflows/prova.yml)　·　[3B fizik testi](https://github.com/muspasha97/animasyon-gpt/actions/workflows/test.yml)**
 
-[Fizik ve kamera testi](https://github.com/muspasha97/animasyon-gpt/actions/workflows/test.yml) → **Run workflow** bölümünden senaryoyu seç.
+## Bir video dene
 
-| Senaryo | Test |
-| --- | --- |
-| Kısa test | 8 taş, 2 saniye, sesli 48 kare |
-| Karşılaştırma | 20 taş, 8 saniye, sesli 192 kare |
-| Fizik kontrolü | 32 taş, görüntü üretmeden devrilme sırası |
+1. [Codespaces](https://github.com/codespaces/new?repo=1500045767) sayfasında **main** dalını ve 2 çekirdekli makineyi seç. **Create codespace** ile başlat. İlk kurulum birkaç dakika sürebilir. Daha önce açtıysan en güncel sürümü almak için güncel main üzerinden başlat.
+2. Hazır olduğunda **Kare Atölyesi** açılır. Otomatik açılmazsa **Ports → 8080 → Open in Browser** yolunu kullan. Port görünürlüğünü **Private** tut. Port hiç görünmezse Codespaces terminalinde `/usr/bin/python3 izle.py` çalıştır.
+3. **Kaynak → Kendi senaryom** altında her satıra bir çekim yaz. Arşivdeki filmleri aynı listeden seçebilirsin. **Video üret** düğmesine bas. Tamamlandığında oynatıcıda izle. Bir sonraki film öncekinin yerini alır.
+4. İşin bittiğinde [Codespaces ekranında](https://github.com/codespaces) ortamı durdur. Depolama kullanımı, ortamı silene kadar sürebilir. Kaydetmek istediğin değişiklikleri silmeden önce koru.
 
-Test bitince **Summary** içinde ölçümleri oku. MP4, fizik raporu ve Blender günlüğü geçici test çıktısı olarak 1 gün tutulur. Görüntüsüz kontrolde MP4 yoktur. İş başına zaman sınırı 35 dakikadır. Yalnızca projenin yazılım testleri için kullan.
+Codespaces kullanım kotası sınırlıdır. Başlatmadan önce [hesap kullanımını ve bütçeni](https://github.com/settings/billing) kontrol et. Ücretli aşımı açma. Bu açık depoda Actions girdileri ve test çıktıları başkalarına görünebilir. Hassas içerik girme. Stüdyoda yazılan metin repoya otomatik gönderilmez.
 
-## Tarayıcıda izle
+### Örnek
 
-1. [GitHub Codespaces](https://github.com/codespaces/new?repo=1500045767) üzerinden main dalında geliştirme ortamını aç. 2 çekirdekli ortam yeterli. İlk kurulumun tamamlanmasını bekle.
-2. Codespaces içindeki terminalde `python3 izle.py` çalıştır. Bu komut 20 taşlı sahneyi test eder ve videoyu önizlemeye açar.
-3. **Ports → 8080 → Open in Browser** seç. Bağlantıyı **Private** tut. Sunucu sadece önizleme sayfasını ve videoyu sunar.
-4. Bittiğinde terminalde Ctrl+C yap. Kullanılmayan Codespace'i durdur. Depolama kullanımını sonlandırmak için kaydetmek istediğin değişiklikleri repoya gönderdikten sonra Codespace'i silebilirsin.
+```text
+3 saniye sabah kırmızı tramvay sahilden geçsin.
+4 saniye gün batımında vapur ile sarı balon görünsün.
+3 saniye yağmurlu gece mavi araba sola gitsin.
+```
 
-[GitHub kullanımını](https://github.com/settings/billing) önceden kontrol et. Ücretsiz kullanım sınırlıdır. Ücretli aşımı etkinleştirme. İlgili ürünlerde bütçe sınırında kullanımı durdurma ayarını kontrol et.
+- Tramvay, araba, vapur, yelkenli ve balon için renk, yön, hızlı/yavaş, gündüz, gece, gün batımı, yağmur ve yaklaşma işaretleri tanınır.
+- Zıplayan top için yerçekimi ve çarpışma sonrası enerji kaybı hesaplanır. Domino için Blender Bullet kullanılır. Top ve domino için ayrı satırlar kullan. Örnek olarak “4 sn 12 domino sırayla devrilsin” yaz.
+- 1–4 çekim yaz. Her biri 2–12 saniye, toplam en fazla 24 saniye olabilir. Sayıları rakamla yaz. Süre verilmezse 4 saniye kullanılır.
+- Metin yorumlayıcı tanıdığı nesne ve özellikleri çizimlere dönüştürür. Her fiili veya karakteri anlamaz. Tanımadığı nesneler için serbest video modeli yoktur. Arşivdeki özel filmler ayrıca kodlanmıştır. Deneysel Wan ve Ollama bağlantıları bu ekran ve iş akışlarında çalıştırılmaz.
 
-## Neyi ölçer?
+## Arşiv
 
-[Ortak test senaryosu](examples/ortak.txt) özel hazırlanmış domino sahnesidir. Yerçekimi, sürtünme, temas ve hareket fizik motorunda hesaplanır. Kamera, taşların ilk eğilme zamanlarını takip eder. Ses sentezlenir. Serbest metinden her konuyu filme çevirmez. Projedeki deneysel Wan ve Ollama bağlantıları GitHub testlerinde veya tarayıcı önizlemesinde gerçek modellerle çağrılmaz.
+[Önceki projedeki senaryolardan](https://github.com/muspasha97/animasyonlar-m-deneme/tree/ae16cd0e140003928e3dec754a1e3b0e586dbea1/filmler) uyarlanmış 2B yorumlar. Asıl metinlerdeki süre ve kare hızları korundu. Karakter, dekor, ses ve kamera hareketleri yeniden yorumlandı. Kupa gecesi sahnesi kurmacadır ve oyuncular anonim çizimlerdir.
 
-Bulut sürümünün hazırlık ortamında birim testleri, kısa film ve önizleme kontrol edildi. GitHub üzerinde ölçülen süreler çalıştırıldığı makineye göre değişebilir.
+| Film | Süre | FPS |
+| --- | ---: | ---: |
+| Kızıl Yol | 18 sn | 30 |
+| Gölün Sabahı | 14 sn | 24 |
+| Ormanın Kalbindeki Sandık | 14 sn | 24 |
+| Dolmabahçe’de Kupa Gecesi | 18 sn | 24 |
+| Fener | 8 sn | 24 |
+| Son Pencere | 20 sn | 30 |
+| Işığa Doğru | 15 sn | 24 |
+| İyi Uykular | 13,5 sn | 24 |
+| Karlı Dağlar | 15 sn | 24 |
+| Manzara Penceresi | 18 sn | 24 |
+| Sonbahar Parkı | 18 sn | 24 |
+
+Kıyıdaki kırmızı tramvay için ayrıca 8 saniyelik **Sabah Seferi** örneği var.
+
+## Yazılım testleri
+
+- [Senaryo testi](https://github.com/muspasha97/animasyon-gpt/actions/workflows/prova.yml) → **Run workflow** → **metin** seç. Birden fazla çekimi `|` ile ayır veya arşiv film kimliği seç. GitHub Actions testte MP4 ve kontrol raporunu iki gün tutar. Bu iş akışının kodu main üzerinde değişince arşiv filmleri de süre, kare ve ses kontrolünden geçer.
+- [Fizik ve kamera testi](https://github.com/muspasha97/animasyon-gpt/actions/workflows/test.yml) → **Run workflow** ile 8, 20 veya 32 taşı dene. Son seçenek yalnızca simülasyonu doğrular. Summary içinde sonuçlara bak. Bu iş akışı değişince 8 taşlı test çalışır.
+- Otomatik işler yazılım doğrulaması içindir. Geliştirme önizlemesi için Codespaces kullan. Telegram ve Cloudflare bağlantısı yoktur.

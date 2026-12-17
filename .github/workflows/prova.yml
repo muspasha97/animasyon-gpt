@@ -1,0 +1,66 @@
+name: Senaryo testi
+on:
+  workflow_dispatch:
+    inputs:
+      film:
+        description: 'Metin için metin seç veya bir arşiv filmini dene'
+        type: choice
+        options:
+          - metin
+          - kirmizi-araba-yol
+          - sabah-sisi
+          - gezgin-ve-sandik
+          - besiktas-zaferi
+          - fener-adasi
+          - ilk-deneme
+          - isiga-dogru
+          - iyi-uykular
+          - karli-daglar
+          - manzara-penceresi
+          - sonbahar-parki
+          - kiyi
+        required: true
+      senaryo:
+        description: 'Test metni • Çekimleri | işaretiyle ayır. Özel bilgi yazma.'
+        type: string
+        required: false
+        default: '3 sn kırmızı tramvay | 3 sn gün batımında vapur ve sarı balon'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/prova.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Test araçlarını kur
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg python3-pil python3-numpy fonts-dejavu-core
+      - name: Gerekliyse Blender kur
+        if: inputs.film == 'metin' && contains(inputs.senaryo, 'domino')
+        run: sudo apt-get install -y --no-install-recommends blender
+      - name: Metin ve zamanlama kontrolü
+        env:
+          FILM: ${{ inputs.film || 'metin' }}
+          SENARYO: ${{ inputs.senaryo || '3 sn kırmızı tramvay | 3 sn gün batımında vapur ve sarı balon' }}
+        run: /usr/bin/python3 prova.py
+      - name: Arşivdeki 11 filmin süre, ses ve kare denetimi
+        if: github.event_name == 'push'
+        run: |
+          for film in kirmizi-araba-yol sabah-sisi gezgin-ve-sandik besiktas-zaferi fener-adasi ilk-deneme isiga-dogru iyi-uykular karli-daglar manzara-penceresi sonbahar-parki; do
+            FILM="$film" /usr/bin/python3 prova.py
+          done
+      - uses: actions/upload-artifact@v6
+        with:
+          name: senaryo-testi
+          if-no-files-found: error
+          path: |
+            cikti/prova/**/film.mp4
+            cikti/prova/**/kontrol.json
+          retention-days: 2
