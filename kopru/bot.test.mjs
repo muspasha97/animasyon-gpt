@@ -101,3 +101,33 @@ test("OIDC doğru iş ve commit için geçerli",async()=>{
   assert(!await verify(token,origin,"bad",load))
   assert(!await verify(token,origin+"/other",sha,load))
 })
+
+test("kurulum formu kendi alanından gelen POST isteğini kabul eder",async()=>{
+  const {bot,db}=studio()
+  bot.env.STUDIO={getByName:()=>bot}
+  const send=(body,source=origin,extra={})=>worker.fetch(new Request(origin+"/kur",{
+    method:"POST",headers:{Origin:source,...extra},body
+  }),bot.env)
+  const form=new URLSearchParams({name:"@KareTestBot",code:bot.env.KURULUM_KODU})
+  const home=await worker.fetch(new Request(origin),bot.env)
+  assert.equal(home.headers.get("Referrer-Policy"),"same-origin")
+  assert.match(await home.text(),/Kurulum · v2/)
+  for(const source of ["null","https://example.com"]){
+    const r=await send(form,source)
+    assert.equal(r.status,403)
+    assert.match(await r.text(),/kaynağı doğrulanamadı/)
+  }
+  const wrong=await send(new URLSearchParams({name:"@KareTestBot",code:"wrong"}))
+  assert.equal(wrong.status,403)
+  assert.match(await wrong.text(),/kodu eşleşmedi/)
+  const big=await send(new URLSearchParams({name:"a".repeat(2100),code:bot.env.KURULUM_KODU}))
+  assert.equal(big.status,400)
+  assert.equal(db.get("pair"),undefined)
+  for(const headers of [{},{"Content-Length":String(form.toString().length)}]){
+    const r=await send(form,origin,headers)
+    assert.equal(r.status,200)
+    const html=await r.text()
+    assert.ok(html.includes("https://t.me/karetestbot?start="+db.get("pair").pin))
+    assert.ok(!html.includes(bot.env.KURULUM_KODU))
+  }
+})

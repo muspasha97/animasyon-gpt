@@ -18,11 +18,27 @@ const help=["Kare Atölyesi  •  Yeni film","",
 "/iptal   Bekleyen taslağı sil","",
 "Normal metin hazır motoru kullanır. /yeni metni Workers AI ile işler. Yayından önce taslak gösterilir."].join("\n")
 const originOK = /^https:\/\/kare-telegram-hibrit\.[a-z0-9-]+\.workers\.dev$/
-const headers = {"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Referrer-Policy":"no-referrer",
+// no-referrer makes a browser's form POST send Origin: null, even on our own site.
+const headers = {"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Referrer-Policy":"same-origin",
   "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"}
-function page(content) {
+function page(content,status=200) {
   return new Response(`<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kare Atölyesi</title>
-<style>body{background:#132438;color:#f7f4ec;font:17px/1.5 system-ui;margin:12vh auto;padding:0 24px;max-width:420px}b,a{color:#ffbc82}input,button{display:block;box-sizing:border-box;width:100%;padding:14px 16px;margin:6px 0 18px;font:inherit;border:0;border-radius:8px}button{background:#ffbc82;color:#132438;font-weight:700;cursor:pointer}h1{letter-spacing:-.04em;line-height:1.1}</style><b>KARE ATÖLYESİ　/　TELEGRAM</b>${content}</html>`,{headers})
+<style>body{background:#132438;color:#f7f4ec;font:17px/1.5 system-ui;margin:12vh auto;padding:0 24px;max-width:420px}b,a{color:#ffbc82}input,button{display:block;box-sizing:border-box;width:100%;padding:14px 16px;margin:6px 0 18px;font:inherit;border:0;border-radius:8px}button{background:#ffbc82;color:#132438;font-weight:700;cursor:pointer}h1{letter-spacing:-.04em;line-height:1.1}</style><b>KARE ATÖLYESİ　/　TELEGRAM</b>${content}</html>`,{headers,status})
+}
+function problem(message,status=403){
+  return page('<h1>Eşleştirme tamamlanamadı</h1><p>'+message+'</p><a href="/">Kurulum ekranına dön</a>',status)
+}
+async function setupFields(req){
+  if(!req.body || Number(req.headers.get("content-length"))>2048 ||
+    req.headers.get("content-type")?.split(";")[0].trim().toLowerCase()!=="application/x-www-form-urlencoded")return null
+  const data=new Uint8Array(2048)
+  let used=0
+  for await(const chunk of req.body){
+    if(used+chunk.byteLength>data.length)return null
+    data.set(chunk,used)
+    used+=chunk.byteLength
+  }
+  return new URLSearchParams(new TextDecoder().decode(data.subarray(0,used)))
 }
 function same(a,b){
   if(!a || !b || typeof a!=="string" || typeof b!=="string" || a.length!==b.length)return false
@@ -34,20 +50,22 @@ const setupForm=`<h1>Yeni botu bağla</h1><p>Token’ları yalnızca Cloudflare 
 <form method="post" action="/kur" autocomplete="off">
 <label>Botun kullanıcı adı<input name="name" required placeholder="@yeni_bot" maxlength="33"></label>
 <label>Kurulum kodu<input name="code" required type="password" minlength="20" maxlength="128"></label>
-<button>Telegram ile eşleştir</button></form>`
+<button>Telegram ile eşleştir</button></form><small>Kurulum · v2</small>`
 
 export default {
   async fetch(req,env) {
     const url=new URL(req.url)
     if(!originOK.test(url.origin))return no()
-    if(req.method==="GET" && url.pathname==="/")return page(setupForm)
+    if(req.method==="GET" && (url.pathname==="/" || url.pathname==="/kur"))return page(setupForm)
     if(!env.TELEGRAM_BOT_TOKEN || !env.KARE_GITHUB_TOKEN)return reply("Cloudflare gizli ayarlarını tamamla.",503)
     if(url.pathname==="/kur"){
-      if(req.method!=="POST" || req.headers.get("Origin")!==url.origin ||
-        Number(req.headers.get("content-length")||9999)>2048 || !env.KURULUM_KODU ||
-        env.KURULUM_KODU.length<20)return no()
-      const form=await req.formData()
-      if(!same(form.get("code"),env.KURULUM_KODU))return no()
+      if(req.method!=="POST" || req.headers.get("Origin")!==url.origin)
+        return problem("Formun kaynağı doğrulanamadı. Kurulum ekranını yeniden açıp tekrar dene.")
+      if(typeof env.KURULUM_KODU!=="string" || env.KURULUM_KODU.length<20 || env.KURULUM_KODU.length>128)
+        return problem("Kurulum devre dışı. Cloudflare’da KURULUM_KODU değerini kontrol et. 20–128 karakter gerekli.")
+      const form=await setupFields(req)
+      if(!form)return problem("Form okunamadı. Bilgileri kurulum ekranından tekrar gönder.",400)
+      if(!same(form.get("code"),env.KURULUM_KODU))return problem("Kurulum kodu eşleşmedi. Başında veya sonunda boşluk olup olmadığını kontrol et.")
       req=new Request(url,{method:"POST",body:String(form.get("name")||"").trim().replace(/^@/,"").toLowerCase()})
     } else if(!(["/hook","/video","/error"].includes(url.pathname) && req.method==="POST") &&
         !(url.pathname==="/image.jpg" && req.method==="GET"))return no()
@@ -85,7 +103,7 @@ export class Studio {
     } catch {return page("<p>Telegram token’ını kontrol et.</p>")}
     if(hook.url && hook.url!==origin+"/hook")return page("<p>Bu bot başka bir adrese bağlı. Yeni bir bot seç.</p>")
     const existing=await this.db.get("bot")
-    if(existing && existing!==me.id)return no()
+    if(existing && existing!==me.id)return problem("Bu Worker başka bir botla eşleştirilmiş. Mevcut bağlantı korundu.")
     const check=await this.github("/contents/.github/workflows/kare-bot.yml?ref="+branch)
     if(!check.ok)return page("<p>GitHub dalını ve erişim anahtarını kontrol et.</p>")
     const secret=(await this.db.get("hook"))||random()+random()
