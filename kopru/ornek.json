@@ -1,0 +1,12 @@
+{
+  "type":"vector","seconds":5,"sky":"#142549","horizon":"#fc9069","effect":"stars",
+  "layers":[
+    {"shape":"circle","color":"#fff1ba","x":720,"y":228,"w":158,"h":158,"dx":0,"dy":-45,"motion":"ease","angle":0},
+    {"shape":"mountain","color":"#725077","x":225,"y":420,"w":970,"h":315,"dx":-32,"dy":0,"motion":"linear","angle":0},
+    {"shape":"mountain","color":"#3d3b65","x":780,"y":455,"w":980,"h":335,"dx":-58,"dy":0,"motion":"linear","angle":0},
+    {"shape":"water","color":"#14436a","x":480,"y":457,"w":1120,"h":178,"dx":0,"dy":0,"motion":"linear","angle":0},
+    {"shape":"boat","color":"#df664a","x":150,"y":360,"w":156,"h":138,"dx":480,"dy":8,"motion":"float","angle":0},
+    {"shape":"bird","color":"#171d38","x":76,"y":164,"w":45,"h":15,"dx":450,"dy":-90,"motion":"float","angle":0},
+    {"shape":"bird","color":"#171d38","x":28,"y":188,"w":35,"h":13,"dx":440,"dy":-90,"motion":"float","angle":0}
+  ]
+}

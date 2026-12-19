@@ -1,0 +1,257 @@
+import {local, films, design, describe} from "./plan.mjs"
+import {verify} from "./oidc.mjs"
+
+const repo="muspasha97/animasyon-gpt", branch="telegram-hibrit"
+const api="https://api.github.com/repos/"+repo
+const random=()=>crypto.randomUUID().replaceAll("-","")
+const reply=(body="ok",status=200)=>new Response(body,{status,headers:{"Cache-Control":"no-store"}})
+const no=()=>reply("Kapalı",403)
+const help=["Kare Atölyesi  •  Yeni film","",
+"Bir sahne yaz veya bunlardan birini dene.",
+"3 sn gün batımında kırmızı tramvay",
+"4 sn 12 domino",
+"/arsiv   Hazır filmler",
+"/film 5   Fener",
+"/yeni Gece çamların üstünden bir roket yükselsin",
+"/durum   Son işlem",
+"/iptal   Bekleyen taslağı sil","",
+"Normal metin hazır motoru kullanır. /yeni metni Workers AI ile işler. Yayından önce taslak gösterilir."].join("\n")
+const originOK = /^https:\/\/kare-telegram-hibrit\.[a-z0-9-]+\.workers\.dev$/
+const headers = {"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Referrer-Policy":"no-referrer",
+  "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'"}
+function page(content) {
+  return new Response(`<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kare Atölyesi</title>
+<style>body{background:#132438;color:#f7f4ec;font:17px/1.5 system-ui;margin:12vh auto;padding:0 24px;max-width:420px}b,a{color:#ffbc82}input,button{display:block;box-sizing:border-box;width:100%;padding:14px 16px;margin:6px 0 18px;font:inherit;border:0;border-radius:8px}button{background:#ffbc82;color:#132438;font-weight:700;cursor:pointer}h1{letter-spacing:-.04em;line-height:1.1}</style><b>KARE ATÖLYESİ　/　TELEGRAM</b>${content}</html>`,{headers})
+}
+function same(a,b){
+  if(!a || !b || typeof a!=="string" || typeof b!=="string" || a.length!==b.length)return false
+  let diff=0
+  for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i)
+  return diff===0
+}
+const setupForm=`<h1>Yeni botu bağla</h1><p>Token’ları yalnızca Cloudflare ayarlarına gir. Burada yeni botun kullanıcı adı ve kendi belirlediğin kurulum kodu yeterli.</p>
+<form method="post" action="/kur" autocomplete="off">
+<label>Botun kullanıcı adı<input name="name" required placeholder="@yeni_bot" maxlength="33"></label>
+<label>Kurulum kodu<input name="code" required type="password" minlength="20" maxlength="128"></label>
+<button>Telegram ile eşleştir</button></form>`
+
+export default {
+  async fetch(req,env) {
+    const url=new URL(req.url)
+    if(!originOK.test(url.origin))return no()
+    if(req.method==="GET" && url.pathname==="/")return page(setupForm)
+    if(!env.TELEGRAM_BOT_TOKEN || !env.KARE_GITHUB_TOKEN)return reply("Cloudflare gizli ayarlarını tamamla.",503)
+    if(url.pathname==="/kur"){
+      if(req.method!=="POST" || req.headers.get("Origin")!==url.origin ||
+        Number(req.headers.get("content-length")||9999)>2048 || !env.KURULUM_KODU ||
+        env.KURULUM_KODU.length<20)return no()
+      const form=await req.formData()
+      if(!same(form.get("code"),env.KURULUM_KODU))return no()
+      req=new Request(url,{method:"POST",body:String(form.get("name")||"").trim().replace(/^@/,"").toLowerCase()})
+    } else if(!(["/hook","/video","/error"].includes(url.pathname) && req.method==="POST") &&
+        !(url.pathname==="/image.jpg" && req.method==="GET"))return no()
+    try {return await env.STUDIO.getByName("kare-v1").fetch(req)}
+    catch {return reply("Bağlantı kurulamadı.",503)}
+  }
+}
+
+export class Studio {
+  constructor(ctx,env){this.ctx=ctx;this.db=ctx.storage;this.env=env}
+  async telegram(method,body={}){
+    const form=body instanceof FormData
+    const result=await fetch("https://api.telegram.org/bot"+this.env.TELEGRAM_BOT_TOKEN+"/"+method,{
+      method:"POST",redirect:"error",headers:form?{}:{"Content-Type":"application/json"},
+      body:form?body:JSON.stringify(body)})
+    const data=await result.json()
+    if(!result.ok || !data.ok)throw new Error("Telegram")
+    return data.result
+  }
+  async say(text,extra={}){
+    return this.telegram("sendMessage",{chat_id:await this.db.get("owner"),text,...extra})
+  }
+  async github(path,opts={}){
+    return fetch(api+path,{...opts,redirect:"error",headers:{Authorization:"Bearer "+this.env.KARE_GITHUB_TOKEN,
+      "User-Agent":"kare-telegram","Accept":"application/vnd.github+json","Content-Type":"application/json"}})
+  }
+  async setup(req,origin){
+    const name=await req.text()
+    if(!/^[a-z0-9_]{2,29}bot$/.test(name))return page("<p>Bot kullanıcı adını kontrol et.</p>")
+    let me,hook
+    try {
+      me=await this.telegram("getMe")
+      if(me.username.toLowerCase()!==name)return page("<p>Token ile yeni kullanıcı adı eşleşmiyor. İşlem durdu.</p>")
+      hook=await this.telegram("getWebhookInfo")
+    } catch {return page("<p>Telegram token’ını kontrol et.</p>")}
+    if(hook.url && hook.url!==origin+"/hook")return page("<p>Bu bot başka bir adrese bağlı. Yeni bir bot seç.</p>")
+    const existing=await this.db.get("bot")
+    if(existing && existing!==me.id)return no()
+    const check=await this.github("/contents/.github/workflows/kare-bot.yml?ref="+branch)
+    if(!check.ok)return page("<p>GitHub dalını ve erişim anahtarını kontrol et.</p>")
+    const secret=(await this.db.get("hook"))||random()+random()
+    await this.db.put({hook:secret,origin,bot:me.id})
+    await this.telegram("setWebhook",{url:origin+"/hook",secret_token:secret,allowed_updates:["message","callback_query"],max_connections:1})
+    if(await this.db.get("owner"))return page("<p>Bağlantı yenilendi. Mevcut kullanıcı korunuyor.</p>")
+    const pin=random()
+    await this.db.put("pair",{pin,until:Date.now()+600000})
+    return page(`<h1>Son bir adım</h1><p>Bu bağlantı 10 dakika geçerli. Paylaşma. Kendi hesabında aç ve Başlat’a bas.</p><a href="https://t.me/${name}?start=${pin}">Telegram’da @${name} botunu aç →</a>`)
+  }
+  async fetch(req){
+    const {origin,pathname}=new URL(req.url)
+    if(pathname==="/kur")return this.setup(req,origin)
+    if(origin!==await this.db.get("origin"))return no()
+    if(pathname==="/video" || pathname==="/error")return this.delivery(req,origin,pathname)
+    if(pathname==="/image.jpg")return this.image(req)
+    if(!same(req.headers.get("X-Telegram-Bot-Api-Secret-Token"),await this.db.get("hook")))return no()
+    const u=await req.json(),cb=u.callback_query,m=cb?.message||u.message
+    const uid=(cb||m)?.from?.id
+    if(m?.chat?.type!=="private" || !uid || m.chat.id!==uid || !Number.isSafeInteger(u.update_id))return reply()
+    const owner=await this.db.get("owner")
+    if(!owner){
+      const pair=await this.db.get("pair")
+      if(!cb && pair?.until>Date.now() && same(m.text,"/start "+pair.pin)){
+        await this.db.put("owner",uid)
+        await this.db.delete("pair")
+        await this.say("Eşleşme tamamlandı.\n\n"+help)
+      }
+      return reply()
+    }
+    if(uid!==owner)return reply()
+    const seen=await this.db.get("seen")||[]
+    if(seen.includes(u.update_id))return reply()
+    await this.db.put("seen",[u.update_id,...seen.slice(0,63)])
+    try {
+      if(cb)await this.telegram("answerCallbackQuery",{callback_query_id:cb.id}).catch(()=>{})
+      await this.message(m,cb?.data,origin)
+    } catch {await this.say("İşlem tamamlanamadı. /durum ile kontrol et.").catch(()=>{})}
+    return reply()
+  }
+  async preview(plan,photo=null){
+    const id=random()
+    await this.db.put("draft",{id,plan,photo,until:Date.now()+600000})
+    await this.db.setAlarm(Date.now()+601000)
+    const text=photo?"5 sn • 720p • tahmini 0,50 USD\nGörsel ve açıklama Cloudflare üzerinden Alibaba Wan’a gider. Tek kullanımlık iş için geçici görsel bağlantısı açılır. GitHub’a gitmez. Ücret oluşabilir.":
+      describe(plan)+"\n\nOnaylarsan çizim verisi ve Worker adresi herkese açık GitHub dalına kaydedilir. Mesajın aslı ve sohbet kimliğin eklenmez."
+    await this.say(text,{reply_markup:{inline_keyboard:[[{text:photo?"Ücretli üret • 0,50 $":"Yayımla ve üret",callback_data:"ok:"+id},{text:"Vazgeç",callback_data:"no:"+id}]]}})
+  }
+  async message(m,action,origin){
+    const text=(m.text||"").trim(),now=Date.now()
+    let busy=await this.db.get("busy")
+    if(busy && busy.until<=now){await this.db.delete("busy");busy=null}
+    if(!action && text==="/durum")return this.say(busy?.status || await this.db.get("status") || "Hazır.")
+    if(busy)return this.say(busy.status+"\nBitince tekrar dene.")
+    if(action){
+      const d=await this.db.get("draft")
+      if(!d || d.until<=now || ![ "ok:"+d.id,"no:"+d.id ].includes(action))return this.say("Taslak artık geçerli değil.")
+      await this.db.delete("draft")
+      if(action.startsWith("no:"))return this.say("Taslak silindi.")
+      if(d.photo)return this.queue("photo",d.photo)
+      return this.queue("commit",{plan:d.plan,id:d.id,origin})
+    }
+    if(text==="/iptal"){await this.db.delete("draft");return this.say("Bekleyen taslak silindi.")}
+    if(text==="/arsiv")return this.say(films.map((f,i)=>"/film "+(i+1)+" • "+f).join("\n"))
+    if(m.photo?.length){
+      if(this.env.WAN_ENABLED!=="yes")return this.say("Fotoğraftan video ücretli ve şu an kapalı. Görsel işlenmedi.")
+      const prompt=m.caption?.trim()
+      if(!prompt || prompt.length>600)return this.say("Fotoğrafa en fazla 600 karakterle bir hareket açıklaması ekle.")
+      return this.preview(null,{file:m.photo.at(-1).file_id,prompt})
+    }
+    if(!text || ["/start","/help","/yardim"].includes(text))return this.say(help)
+    if(text.length>1200)return this.say("En fazla 1200 karakter kullan.")
+    if(text.startsWith("/yeni "))return this.queue("ai",text.slice(6))
+    let plan
+    try {plan=local(text)}catch{return this.say("Sahne tanınmadı. Tramvay, araba, vapur, balon, yelkenli, top veya domino kullan. Farklı bir çizim için /yeni yazıp fikrini ekle.")}
+    return this.preview(plan)
+  }
+  async queue(kind,input){
+    await this.db.delete("draft")
+    await this.db.put({task:{kind,input},busy:{until:Date.now()+900000,status:"İşleniyor…"}})
+    await this.db.setAlarm(Date.now()+100)
+    await this.say(kind==="ai"?"Çizim planı hazırlanıyor…":kind==="photo"?"Video isteği başlatılıyor…":"GitHub’a aktarılıyor…")
+  }
+  async alarm(){
+    const task=await this.db.get("task")
+    if(!task){
+      const draft=await this.db.get("draft")
+      if(draft && draft.until<=Date.now())await this.db.delete("draft")
+      const busy=await this.db.get("busy")
+      if(busy && busy.until<=Date.now())await this.finish("İş zaman aşımına uğradı. GitHub Actions kaydını kontrol et.")
+      return
+    }
+    await this.db.delete("task")
+    const {kind,input}=task
+    try {
+      if(kind==="ai"){
+        const plan=await design(this.env.AI,input)
+        await this.db.delete("busy")
+        return await this.preview(plan)
+      }
+      if(kind==="photo")return await this.animate(input)
+      const {id,plan,origin}=input
+      const bytes=new TextEncoder().encode(JSON.stringify({origin,plan},null,2)+"\n")
+      const response=await this.github("/contents/sahneler/telegram/"+id+".json",{method:"PUT",
+        body:JSON.stringify({branch,message:"Kare film "+id,content:btoa(String.fromCharCode(...bytes))})})
+      if(!response.ok)throw new Error("GitHub")
+      const sha=(await response.json()).commit.sha
+      const status="GitHub Actions’a gönderildi.\nhttps://github.com/"+repo+"/commit/"+sha+"/checks"
+      const until=Date.now()+45*60000
+      await this.db.put("busy",{sha,status,until})
+      await this.db.setAlarm(until)
+      await this.say(status).catch(()=>{})
+    }catch{
+      const msg={ai:"Çizim planı oluşturulamadı. Daha kısa bir fikir dene veya /arsiv yaz.",
+        photo:"Video alınamadı. Yeniden denemeden önce Cloudflare kullanımını kontrol et. Otomatik tekrar yapılmadı.",
+        commit:"GitHub’a aktarım doğrulanamadı. Dalı, son commit’i ve Contents yazma iznini kontrol et."}
+      await this.finish(msg[kind])
+    }
+  }
+  async finish(status,notify=true){
+    await this.db.put("status",status)
+    await this.db.delete(["busy","image"])
+    if(notify)await this.say(status).catch(()=>{})
+  }
+  async delivery(req,origin,path){
+    const job=await this.db.get("busy")
+    if(!job?.sha || job.until<=Date.now() || job.sending)return no()
+    if(!await verify(req.headers.get("Authorization"),origin,job.sha).catch(()=>false))return no()
+    const current=await this.db.get("busy")
+    if(current?.sha!==job.sha || current.sending)return no()
+    await this.db.put("busy",{...job,sending:true})
+    if(path==="/error"){await this.finish("Video kontrolü geçemedi.\n"+job.status);return reply()}
+    try{
+      const film=await req.blob()
+      if(film.size<64 || film.size>48000000 || await film.slice(4,8).text()!=="ftyp")throw new Error("mp4")
+      const form=new FormData()
+      form.append("chat_id",String(await this.db.get("owner")))
+      form.append("video",film,"kare.mp4")
+      form.append("supports_streaming","true")
+      form.append("caption","Kare Atölyesi • "+job.sha.slice(0,7))
+      await this.telegram("sendVideo",form)
+      await this.finish("Film teslim edildi • "+job.sha.slice(0,7),false)
+      return reply()
+    }catch{
+      await this.db.put("busy",job)
+      await this.say("Teslim edilemedi. 45 dakika içinde aynı GitHub işini tekrar çalıştırabilirsin.").catch(()=>{})
+      return reply("Teslim edilemedi",502)
+    }
+  }
+  async image(req){
+    const d=await this.db.get("image")
+    if(!d || d.until<Date.now() || !same(new URL(req.url).searchParams.get("key"),d.key))return no()
+    const r=await fetch("https://api.telegram.org/file/bot"+this.env.TELEGRAM_BOT_TOKEN+"/"+d.path,{redirect:"error"})
+    if(!r.ok)return no()
+    return new Response(r.body,{headers:{"Content-Type":"image/jpeg","Cache-Control":"private, no-store","X-Robots-Tag":"noindex"}})
+  }
+  async animate({file,prompt}){
+    if(this.env.WAN_ENABLED!=="yes")throw new Error("disabled")
+    const data=await this.telegram("getFile",{file_id:file})
+    if(!/^photos\/[a-zA-Z0-9_-]+\.jpg$/.test(data.file_path)||data.file_size>8000000)throw new Error("photo")
+    const key=random()+random()
+    await this.db.put("image",{key,path:data.file_path,until:Date.now()+600000})
+    const image=await this.db.get("origin")+"/image.jpg?key="+key
+    const r=await this.env.AI.run("alibaba/wan-2.7-i2v",{image,prompt,duration:5,resolution:"720P"})
+    const video=r.result?.video||r.video
+    if(typeof video!=="string" || !video.startsWith("https://"))throw new Error("video")
+    await this.telegram("sendVideo",{chat_id:await this.db.get("owner"),video,caption:"Kare Atölyesi • Wan • 5 sn"})
+    await this.finish("Video teslim edildi.",false)
+  }
+}

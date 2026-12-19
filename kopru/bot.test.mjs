@@ -1,0 +1,102 @@
+import {test} from "node:test"
+import assert from "node:assert/strict"
+import {readFileSync} from "node:fs"
+import worker,{Studio} from "./worker.mjs"
+import {vector,local,design} from "./plan.mjs"
+import {verify} from "./oidc.mjs"
+const origin="https://kare-telegram-hibrit.test.workers.dev"
+const sample=JSON.parse(readFileSync(new URL("./ornek.json",import.meta.url)))
+const sha="a".repeat(40)
+class Store extends Map{
+  put(k,v){if(typeof k==="string")this.set(k,v);else for(let key in k)this.set(key,k[key])}
+  delete(k){if(Array.isArray(k))k.forEach(x=>super.delete(x));else super.delete(k)}
+  setAlarm(t){this.alarm=t}
+}
+function studio(){
+  const db=new Store()
+  const bot=new Studio({storage:db},{TELEGRAM_BOT_TOKEN:"fake",KARE_GITHUB_TOKEN:"fake",KURULUM_KODU:"x".repeat(25)})
+  const log=[]
+  bot.telegram=async(method,data)=>{
+    log.push([method,data])
+    if(method==="getMe")return {username:"KareTestBot",id:100}
+    if(method==="getWebhookInfo")return {url:""}
+    return {}
+  }
+  bot.github=async(path,opt)=>{log.push([path,opt]);return Response.json({commit:{sha}})}
+  db.put({origin,hook:"test"})
+  let n=0
+  const push=(id,text,action,secret="test",type="private")=>{
+    const message={text,from:{id},chat:{type,id}}
+    const event=action?{callback_query:{from:{id},message,data:action}}:{message}
+    return bot.fetch(new Request(origin+"/hook",{method:"POST",headers:{"X-Telegram-Bot-Api-Secret-Token":secret},
+      body:JSON.stringify({...event,update_id:++n})}))
+  }
+  return {bot,db,log,push}
+}
+test("normalleştirme ve sınırlar",()=>{
+  assert.equal(local("3 sn gece mavi araba sola | 2 sn kırmızı top").story,"3 sn mavi araba gece sola\n2 sn kırmızı top")
+  assert.equal(local("gizli 123456 tramvay").story,"4 sn tramvay")
+  assert.equal(local("2 sn 8 domino").story,"2 sn 8 domino")
+  assert.equal(local("/film 12").index,12)
+  for(const s of ["X","/film 14","1 sn araba","12 sn top|12 sn balon|2 sn araba","400 domino"])assert.throws(()=>local(s))
+})
+test("yeni çizimde yalnızca veri kabul edilir",async()=>{
+  const p=await design({run:async()=>({response:{...sample,cmd:"unexpected"}})},"yelkenli")
+  assert.deepEqual(p,sample)
+  assert.throws(()=>vector({...sample,layers:[{...sample.layers[1],shape:"exec"}]}))
+  assert.throws(()=>vector({...sample,seconds:120}))
+})
+test("eşleşme, kullanıcı ayrımı, onay ve mükerrer tıklama",async()=>{
+  const {bot,db,log,push}=studio()
+  await bot.setup(new Request(origin+"/kur",{method:"POST",body:"karetestbot"}),origin)
+  await push(6,"/start wrong")
+  assert.equal(db.get("owner"),undefined)
+  await push(7,"/start "+db.get("pair").pin)
+  assert.equal(db.get("owner"),7)
+  await push(8,"tramvay")
+  await push(7,"tramvay",null,"test","group")
+  assert.equal((await push(7,"tramvay",null,"bad")).status,403)
+  assert.equal(db.get("draft"),undefined)
+  await push(7,"gizli cümle ve kırmızı tramvay")
+  const ok="ok:"+db.get("draft").id
+  await push(7,"",ok)
+  await push(7,"",ok)
+  await bot.alarm()
+  const commits=log.filter(x=>x[1]?.method==="PUT")
+  assert.equal(commits.length,1)
+  const body=JSON.parse(commits[0][1].body)
+  assert.equal(body.branch,"telegram-hibrit")
+  assert.deepEqual(JSON.parse(Buffer.from(body.content,"base64").toString()),{origin,plan:{type:"studio",story:"4 sn kırmızı tramvay"}})
+  assert.equal(db.get("busy").sha,sha)
+  assert.equal((await bot.fetch(new Request(origin+"/video",{method:"POST"}))).status,403)
+})
+test("yanlış bot veya eski webhook korunur",async()=>{
+  const {bot,db}=studio()
+  const req=()=>new Request(origin+"/kur",{method:"POST",body:"karetestbot"})
+  bot.telegram=async method=>method==="getMe"?{username:"KareTestBot",id:20}:{url:"https://example.org/eski"}
+  await bot.setup(req(),origin)
+  assert.equal(db.get("pair"),undefined)
+  const r=await worker.fetch(new Request(origin+"/kur",{method:"POST",body:"",headers:{Origin:"https://example.org"}}),bot.env)
+  assert.equal(r.status,403)
+})
+test("fotoğraf varsayılan olarak kapalı",async()=>{
+  const {bot,db,log}=studio()
+  await bot.message({photo:[{file_id:"foto"}],caption:"göz kırp"},null,origin)
+  assert.equal(db.get("draft"),undefined)
+  assert.match(log.at(-1)[1].text,/kapalı/)
+})
+test("OIDC doğru iş ve commit için geçerli",async()=>{
+  const alg={name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"}
+  const keys=await crypto.subtle.generateKey({...alg,modulusLength:2048,publicExponent:new Uint8Array([1,0,1])},true,["sign","verify"])
+  const pub=await crypto.subtle.exportKey("jwk",keys.publicKey)
+  const load=async()=>Response.json({keys:[{...pub,kid:"test"}]})
+  const enc=v=>Buffer.from(JSON.stringify(v)).toString("base64url")
+  const repository="muspasha97/animasyon-gpt",ref="refs/heads/telegram-hibrit"
+  const s=enc({alg:"RS256",kid:"test"})+"."+enc({iss:"https://token.actions.githubusercontent.com",aud:origin,
+    repository,ref,sha,event_name:"push",repository_id:"1500045767",nbf:Date.now()/1000-1,exp:Date.now()/1000+200,
+    workflow_ref:repository+"/.github/workflows/kare-bot.yml@"+ref})
+  const token="Bearer "+s+"."+Buffer.from(await crypto.subtle.sign(alg,keys.privateKey,Buffer.from(s))).toString("base64url")
+  assert(await verify(token,origin,sha,load))
+  assert(!await verify(token,origin,"bad",load))
+  assert(!await verify(token,origin+"/other",sha,load))
+})

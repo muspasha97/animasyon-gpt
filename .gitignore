@@ -10,3 +10,7 @@ cikti/
 *.log
 .DS_Store
 Thumbs.db
+
+.dev.vars*
+.wrangler/
+node_modules/

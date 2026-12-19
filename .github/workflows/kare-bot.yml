@@ -1,0 +1,58 @@
+name: Kare Atölyesi • Telegram
+on:
+  push:
+    branches: [telegram-hibrit]
+    paths:
+      - 'sahneler/telegram/*.json'
+      - '.github/workflows/kare-bot.yml'
+      - 'kopru/**'
+      - 'motor/**'
+      - 'tests/**'
+      - 'wrangler.jsonc'
+permissions:
+  contents: read
+jobs:
+  kontrol:
+    if: github.repository == 'muspasha97/animasyon-gpt' && !startsWith(github.event.head_commit.message, 'Kare film ')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg python3-pil python3-numpy fonts-dejavu-core
+          node --test kopru/*.test.mjs
+          /usr/bin/python3 -m unittest discover -s tests -v
+          /usr/bin/python3 -m kopru.film kopru/ornek.json
+      - name: Worker paketini anahtarsız doğrula
+        run: npx --yes wrangler@4 deploy --dry-run
+  yayin:
+    if: github.repository == 'muspasha97/animasyon-gpt' && startsWith(github.event.head_commit.message, 'Kare film ')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Proje dosyasını doğrula
+        id: scene
+        run: /usr/bin/python3 -m kopru.yayin check
+      - name: Video araçlarını kur
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg python3-pil python3-numpy fonts-dejavu-core
+          if [ "${{ steps.scene.outputs.blender }}" = "yes" ]; then
+            sudo apt-get install -y --no-install-recommends blender
+          fi
+      - name: Sahneyi derle ve kare, süre, ses kontrollerini çalıştır
+        run: /usr/bin/python3 -m kopru.yayin build
+      - name: Doğrulanan filmi veya hata durumunu ilet
+        if: always() && steps.scene.outcome == 'success'
+        env:
+          RESULT: ${{ job.status }}
+        run: /usr/bin/python3 -m kopru.yayin send
