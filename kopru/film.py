@@ -20,7 +20,9 @@ def require(condition):
 def validate(p):
     require(type(p) is dict)
     mode = p.get("type")
-    if mode == "archive":
+    if mode == "puppy":
+        require(set(p) == {"type"})
+    elif mode == "archive":
         require(set(p) == {"type","index"} and type(p["index"]) is int and 1 <= p["index"] <= 12)
     elif mode == "studio":
         require(set(p) == {"type","story"} and isinstance(p["story"],str)
@@ -134,6 +136,9 @@ def build(p, folder):
     validate(p)
     folder = Path(folder)
     folder.mkdir(exist_ok=True,parents=True)
+    if p["type"]=="puppy":
+        from .kelebek import build as puppy
+        return puppy(folder)
     if p["type"]=="archive":
         return sinema.film(list(sinema.FILMS)[p["index"]-1],folder)
     if p["type"]=="studio":

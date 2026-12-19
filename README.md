@@ -1,5 +1,7 @@
 # Kare Atölyesi
 
+**[Telegram botunu kur ve ilk filmi üret](TELEGRAM.md)** · Bu dalda Cloudflare bağlantısı ve GitHub Actions ile MP4 üretimi var. Botu eşleştirdikten sonra `/kopek` yaz. Aşağıdaki tarayıcı stüdyosu ayrıca kullanılabilir.
+
 Türkçe kısa sahneler ve 11 eski filmin yeniden çizilmiş sürümleri. Kendi bilgisayarına Python, model veya Blender kurman gerekmez.
 
 **[Tarayıcıda stüdyoyu aç](https://github.com/codespaces/new?repo=1500045767)　·　[Senaryo testi](https://github.com/muspasha97/animasyon-gpt/actions/workflows/prova.yml)　·　[3B fizik testi](https://github.com/muspasha97/animasyon-gpt/actions/workflows/test.yml)**
@@ -54,4 +56,4 @@ Kıyıdaki kırmızı tramvay için ayrıca 8 saniyelik **Sabah Seferi** örneğ
 
 - [Senaryo testi](https://github.com/muspasha97/animasyon-gpt/actions/workflows/prova.yml) → **Run workflow** → **metin** seç. Birden fazla çekimi `|` ile ayır veya arşiv film kimliği seç. GitHub Actions testte MP4 ve kontrol raporunu iki gün tutar. İş akışı veya arşiv çizim kodu main üzerinde değişince arşiv filmleri de süre, kare ve ses kontrolünden geçer.
 - [Fizik ve kamera testi](https://github.com/muspasha97/animasyon-gpt/actions/workflows/test.yml) → **Run workflow** ile 8, 20 veya 32 taşı dene. Son seçenek yalnızca simülasyonu doğrular. Summary içinde sonuçlara bak. Motor, panel, test dosyaları veya iş akışı değişince 8 taşlı test çalışır.
-- Otomatik işler yazılım doğrulaması içindir. Geliştirme önizlemesi için Codespaces kullan. Telegram ve Cloudflare bağlantısı yoktur.
+- Otomatik işler yazılım doğrulaması içindir. Geliştirme önizlemesi için Codespaces kullan. Telegram iş akışının ayarları [ayrı kılavuzda](TELEGRAM.md).

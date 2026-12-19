@@ -22,10 +22,11 @@ jobs:
           persist-credentials: false
       - run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ffmpeg python3-pil python3-numpy fonts-dejavu-core
+          sudo apt-get install -y --no-install-recommends ffmpeg python3-pil python3-cairo python3-numpy fonts-dejavu-core
           node --test kopru/*.test.mjs
           /usr/bin/python3 -m unittest discover -s tests -v
           /usr/bin/python3 -m kopru.film kopru/ornek.json
+          /usr/bin/python3 -c 'from kopru.film import build; print(build({"type":"puppy"}, "cikti/kelebek"))'
       - name: Worker paketini anahtarsız doğrula
         run: npx --yes wrangler@4 deploy --dry-run
   yayin:
@@ -45,7 +46,7 @@ jobs:
       - name: Video araçlarını kur
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ffmpeg python3-pil python3-numpy fonts-dejavu-core
+          sudo apt-get install -y --no-install-recommends ffmpeg python3-pil python3-cairo python3-numpy fonts-dejavu-core
           if [ "${{ steps.scene.outputs.blender }}" = "yes" ]; then
             sudo apt-get install -y --no-install-recommends blender
           fi

@@ -42,6 +42,7 @@ const dict = [...words,...palette].map(v=>[norm(v),v])
 // Emit only vocabulary from the renderer. Never commit user text or identifiers.
 export function local(text) {
   const data=norm(text.trim())
+  if(["/kopek","kopek","/kelebek"].includes(data))return {type:"puppy"}
   if(/^\/film\s+\d+$/.test(data)) {
     const n=Number(data.split(/\s+/)[1])
     check(n>=1 && n<=films.length)
@@ -70,6 +71,7 @@ export function local(text) {
   return {type:"studio",story:shots.join("\n")}
 }
 export function describe(plan){
+  if(plan.type==="puppy")return "Çiçekçinin Çırağı • 7 sn • Köpek ve kelebek"
   if(plan.type==="archive") return films[plan.index-1]
   if(plan.type==="studio") return plan.story
   return plan.seconds+" sn • Yeni çizim\n"+plan.layers.map(l=>l.shape).join(" · ")

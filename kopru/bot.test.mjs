@@ -38,6 +38,7 @@ test("normalleştirme ve sınırlar",()=>{
   assert.equal(local("gizli 123456 tramvay").story,"4 sn tramvay")
   assert.equal(local("2 sn 8 domino").story,"2 sn 8 domino")
   assert.equal(local("/film 12").index,12)
+  assert.deepEqual(local("/kopek"),{type:"puppy"})
   for(const s of ["X","/film 14","1 sn araba","12 sn top|12 sn balon|2 sn araba","400 domino"])assert.throws(()=>local(s))
 })
 test("yeni çizimde yalnızca veri kabul edilir",async()=>{
