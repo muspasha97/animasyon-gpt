@@ -49,14 +49,16 @@ function same(a,b){
 function botName(value){
   // Extract the public handle only. Never request an address pasted into the form.
   const s=value.replace(/[\u200b-\u200f\u2066-\u2069\ufeff]/g,"").trim()
+  const web=s.match(/^https:\/\/web\.telegram\.org\/(?:[ak]\/?)?#(?:@|%40)([a-z0-9_]{1,32})$/i)
+  if(web)return web[1].toLowerCase()
   const match=s.match(/^(?:(?:https?:\/\/)?(?:t\.me|telegram\.me)\/)?@?([a-z0-9_]{1,32})\/?(?:[?#].*)?$/i)
   return match ? match[1].toLowerCase() : ""
 }
-const setupForm=`<h1>Yeni botu bağla</h1><p>BotFather’ın yeni bot için verdiği t.me bağlantısını veya @ ile başlayan kullanıcı adını gir. Token’ları yalnızca Cloudflare ayarlarına yaz.</p>
+const setupForm=`<h1>Yeni botu bağla</h1><p>Yeni botun @kullanıcı_adını, t.me veya Telegram Web bağlantısını gir. Token’ları yalnızca Cloudflare ayarlarına yaz.</p>
 <form method="post" action="/kur" autocomplete="off">
 <label>Botun kullanıcı adı veya bağlantısı<input name="name" required placeholder="https://t.me/yeni_bot" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="256"></label>
 <label>Kurulum kodu<input name="code" required type="password" minlength="20" maxlength="128"></label>
-<button>Telegram ile eşleştir</button></form><small>Kurulum · v4</small>`
+<button>Telegram ile eşleştir</button></form><small>Kurulum · v5</small>`
 
 // Never include request URLs, credentials or raw upstream errors in diagnostics.
 class TelegramError extends Error {
@@ -70,6 +72,7 @@ function botToken(env){
 function telegramProblem(step,error){
   const code=error instanceof TelegramError?error.code:"NETWORK"
   const label="<b>"+step+" · "+code+"</b><br>"
+  if(code==="REDIRECT")return problem(label+"Telegram isteği başka bir adrese yönlendirildi. Güvenlik için yönlendirme izlenmedi.",502)
   if(code==="FORMAT")return problem(label+"TELEGRAM_BOT_TOKEN biçimi hatalı. BotFather’ın verdiği rakamla başlayan anahtarın tamamını Cloudflare’a tek başına yapıştır. Başına bot ekleme.",400)
   if(code===401 || code===404)return problem(label+"Telegram bu isteği kabul etmedi. Yeni botun güncel token’ını BotFather’dan tekrar kopyalayıp TELEGRAM_BOT_TOKEN alanına kaydet ve Deploy seç.",400)
   if(code===429)return problem(label+"Telegram istekleri geçici olarak sınırladı. Birkaç dakika sonra tekrar dene.",429)
@@ -105,8 +108,9 @@ export class Studio {
   async telegram(method,body={}){
     const form=body instanceof FormData
     const result=await fetch("https://api.telegram.org/bot"+botToken(this.env)+"/"+method,{
-      method:"POST",redirect:"error",headers:form?{}:{"Content-Type":"application/json"},
+      method:"POST",redirect:"manual",headers:form?{}:{"Content-Type":"application/json"},
       body:form?body:JSON.stringify(body)})
+    if(result.status>=300 && result.status<400)throw new TelegramError("REDIRECT")
     const data=await result.json().catch(()=>null)
     if(!result.ok || !data?.ok){
       const code=Number.isInteger(data?.error_code)?data.error_code:result.status
@@ -118,7 +122,7 @@ export class Studio {
     return this.telegram("sendMessage",{chat_id:await this.db.get("owner"),text,...extra})
   }
   async github(path,opts={}){
-    return fetch(api+path,{...opts,redirect:"error",headers:{Authorization:"Bearer "+this.env.KARE_GITHUB_TOKEN,
+    return fetch(api+path,{...opts,redirect:"manual",headers:{Authorization:"Bearer "+this.env.KARE_GITHUB_TOKEN,
       "User-Agent":"kare-telegram","Accept":"application/vnd.github+json","Content-Type":"application/json"}})
   }
   async setup(req,origin){
@@ -136,8 +140,10 @@ export class Studio {
     if(hook.url && hook.url!==origin+"/hook")return page("<p>Bu bot başka bir adrese bağlı. Yeni bir bot seç.</p>")
     const existing=await this.db.get("bot")
     if(existing && existing!==me.id)return problem("Bu Worker başka bir botla eşleştirilmiş. Mevcut bağlantı korundu.")
-    const check=await this.github("/contents/.github/workflows/kare-bot.yml?ref="+branch)
-    if(!check.ok)return page("<p>GitHub dalını ve erişim anahtarını kontrol et.</p>")
+    let check
+    try {check=await this.github("/contents/.github/workflows/kare-bot.yml?ref="+branch)}
+    catch {return problem("GitHub bağlantısı kurulamadı. Telegram botu doğrulandı.",502)}
+    if(!check.ok)return problem("GitHub · "+check.status+" — Telegram botu doğrulandı. GitHub dalını ve erişim anahtarını kontrol et.",400)
     const secret=(await this.db.get("hook"))||random()+random()
     await this.db.put({hook:secret,origin,bot:me.id})
     try{
@@ -290,7 +296,7 @@ export class Studio {
   async image(req){
     const d=await this.db.get("image")
     if(!d || d.until<Date.now() || !same(new URL(req.url).searchParams.get("key"),d.key))return no()
-    const r=await fetch("https://api.telegram.org/file/bot"+botToken(this.env)+"/"+d.path,{redirect:"error"})
+    const r=await fetch("https://api.telegram.org/file/bot"+botToken(this.env)+"/"+d.path,{redirect:"manual"})
     if(!r.ok)return no()
     return new Response(r.body,{headers:{"Content-Type":"image/jpeg","Cache-Control":"private, no-store","X-Robots-Tag":"noindex"}})
   }

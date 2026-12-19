@@ -90,7 +90,7 @@ test("OIDC doğru iş ve commit için geçerli",async()=>{
   const alg={name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"}
   const keys=await crypto.subtle.generateKey({...alg,modulusLength:2048,publicExponent:new Uint8Array([1,0,1])},true,["sign","verify"])
   const pub=await crypto.subtle.exportKey("jwk",keys.publicKey)
-  const load=async()=>Response.json({keys:[{...pub,kid:"test"}]})
+  const load=async(url,init)=>{assert.equal(init.redirect,"manual");return Response.json({keys:[{...pub,kid:"test"}]})}
   const enc=v=>Buffer.from(JSON.stringify(v)).toString("base64url")
   const repository="muspasha97/animasyon-gpt",ref="refs/heads/telegram-hibrit"
   const s=enc({alg:"RS256",kid:"test"})+"."+enc({iss:"https://token.actions.githubusercontent.com",aud:origin,
@@ -111,7 +111,7 @@ test("kurulum formu kendi alanından gelen POST isteğini kabul eder",async()=>{
   const form=new URLSearchParams({name:"@KareTestBot",code:bot.env.KURULUM_KODU})
   const home=await worker.fetch(new Request(origin),bot.env)
   assert.equal(home.headers.get("Referrer-Policy"),"same-origin")
-  assert.match(await home.text(),/Kurulum · v4/)
+  assert.match(await home.text(),/Kurulum · v5/)
   for(const source of ["null","https://example.com"]){
     const r=await send(form,source)
     assert.equal(r.status,403)
@@ -133,7 +133,7 @@ test("kurulum formu kendi alanından gelen POST isteğini kabul eder",async()=>{
 })
 
 test("BotFather bağlantısı karşılaştırılır, hatalı ad webhook değiştirmez",async()=>{
-  for(const name of ["https://t.me/KareTestBot","t.me/karetestbot/","\u200e@KareTestBot","KareTestBot","https://t.me/KareTestBot?start=x",
+  for(const name of ["https://web.telegram.org/k/#@KareTestBot","https://web.telegram.org/a/#%40KareTestBot","https://t.me/KareTestBot","t.me/karetestbot/","\u200e@KareTestBot","KareTestBot","https://t.me/KareTestBot?start=x",
     "Kare Atölyesi","@eski_bot","https://t.me.evil.example/KareTestBot","https://t.me/KareTestBot/demo"]){
     const {bot,db,log}=studio()
     bot.env.STUDIO={getByName:()=>bot}
@@ -161,7 +161,8 @@ test("Telegram bağlantısında kopyalama boşlukları temizlenir ve hata ekran�
     const original=globalThis.fetch
     const calls=[]
     try {
-      globalThis.fetch=async url=>{
+      globalThis.fetch=async (url,init)=>{
+        assert.equal(init.redirect,"manual")
         assert.ok(url.startsWith("https://api.telegram.org/bot"+fake+"/"))
         calls.push(url.split("/").pop())
         return respond(calls.at(-1))
@@ -184,6 +185,9 @@ test("Telegram bağlantısında kopyalama boşlukları temizlenir ve hata ekran�
     assert.ok(result.html.includes(step+" · "+status))
     assert.equal(result.calls.at(-1),step)
   }
+  const redirected=await run(fake,()=>Response.redirect("https://example.org",302))
+  assert.match(redirected.html,/getMe · REDIRECT/)
+  assert.equal(redirected.calls.length,1)
   const offline=await run(fake,()=>{throw new Error("private-message"+fake)})
   assert.match(offline.html,/getMe · NETWORK/)
 })

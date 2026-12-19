@@ -20,6 +20,10 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Cloudflare ortamında örnek hesapla eşleştirme testi
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund wrangler@4.176.0
+          node kopru/workerd-check.mjs
       - run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ffmpeg python3-pil python3-cairo python3-numpy fonts-dejavu-core
@@ -28,7 +32,7 @@ jobs:
           /usr/bin/python3 -m kopru.film kopru/ornek.json
           /usr/bin/python3 -c 'from kopru.film import build; print(build({"type":"puppy"}, "cikti/kelebek"))'
       - name: Worker paketini anahtarsız doğrula
-        run: npx --yes wrangler@4 deploy --dry-run
+        run: npx --no-install wrangler deploy --dry-run
   yayin:
     if: github.repository == 'muspasha97/animasyon-gpt' && startsWith(github.event.head_commit.message, 'Kare film ')
     runs-on: ubuntu-24.04

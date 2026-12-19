@@ -16,7 +16,7 @@ export async function verify(auth,origin,sha,load=fetch) {
      !(claims.exp>now && claims.nbf<=now+30) || claims.repository!==repo || claims.repository_id!=="1500045767" ||
      claims.ref!==ref || claims.sha!==sha || claims.event_name!=="push" ||
      claims.workflow_ref!==repo+"/.github/workflows/kare-bot.yml@"+ref) return false
-  const response=await load(issuer+"/.well-known/jwks",{redirect:"error"})
+  const response=await load(issuer+"/.well-known/jwks",{redirect:"manual"})
   if(!response.ok)throw new Error("jwks")
   const key=(await response.json()).keys.find(k=>k.kid===header.kid && k.kty==="RSA")
   if(!key)return false
