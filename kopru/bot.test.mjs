@@ -111,7 +111,7 @@ test("kurulum formu kendi alanından gelen POST isteğini kabul eder",async()=>{
   const form=new URLSearchParams({name:"@KareTestBot",code:bot.env.KURULUM_KODU})
   const home=await worker.fetch(new Request(origin),bot.env)
   assert.equal(home.headers.get("Referrer-Policy"),"same-origin")
-  assert.match(await home.text(),/Kurulum · v2/)
+  assert.match(await home.text(),/Kurulum · v3/)
   for(const source of ["null","https://example.com"]){
     const r=await send(form,source)
     assert.equal(r.status,403)
@@ -129,5 +129,25 @@ test("kurulum formu kendi alanından gelen POST isteğini kabul eder",async()=>{
     const html=await r.text()
     assert.ok(html.includes("https://t.me/karetestbot?start="+db.get("pair").pin))
     assert.ok(!html.includes(bot.env.KURULUM_KODU))
+  }
+})
+
+test("BotFather bağlantısı karşılaştırılır, hatalı ad webhook değiştirmez",async()=>{
+  for(const name of ["https://t.me/KareTestBot","t.me/karetestbot/","\u200e@KareTestBot","KareTestBot","https://t.me/KareTestBot?start=x",
+    "Kare Atölyesi","@eski_bot","https://t.me.evil.example/KareTestBot","https://t.me/KareTestBot/demo"]){
+    const {bot,db,log}=studio()
+    bot.env.STUDIO={getByName:()=>bot}
+    const r=await worker.fetch(new Request(origin+"/kur",{method:"POST",headers:{Origin:origin},
+      body:new URLSearchParams({name,code:bot.env.KURULUM_KODU})}),bot.env)
+    const html=await r.text()
+    if(["Kare Atölyesi","@eski_bot","https://t.me.evil.example/KareTestBot","https://t.me/KareTestBot/demo"].includes(name)){
+      assert.equal(r.status,400)
+      assert.match(html,/@KareTestBot/)
+      assert.deepEqual(log.map(x=>x[0]),["getMe"])
+      assert.equal(db.get("pair"),undefined)
+    }else{
+      assert.equal(r.status,200)
+      assert.ok(html.includes("https://t.me/karetestbot?start="+db.get("pair").pin))
+    }
   }
 })

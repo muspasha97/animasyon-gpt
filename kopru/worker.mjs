@@ -46,11 +46,17 @@ function same(a,b){
   for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i)
   return diff===0
 }
-const setupForm=`<h1>Yeni botu bağla</h1><p>Token’ları yalnızca Cloudflare ayarlarına gir. Burada yeni botun kullanıcı adı ve kendi belirlediğin kurulum kodu yeterli.</p>
+function botName(value){
+  // Extract the public handle only. Never request an address pasted into the form.
+  const s=value.replace(/[\u200b-\u200f\u2066-\u2069\ufeff]/g,"").trim()
+  const match=s.match(/^(?:(?:https?:\/\/)?(?:t\.me|telegram\.me)\/)?@?([a-z0-9_]{1,32})\/?(?:[?#].*)?$/i)
+  return match ? match[1].toLowerCase() : ""
+}
+const setupForm=`<h1>Yeni botu bağla</h1><p>BotFather’ın yeni bot için verdiği t.me bağlantısını veya @ ile başlayan kullanıcı adını gir. Token’ları yalnızca Cloudflare ayarlarına yaz.</p>
 <form method="post" action="/kur" autocomplete="off">
-<label>Botun kullanıcı adı<input name="name" required placeholder="@yeni_bot" maxlength="33"></label>
+<label>Botun kullanıcı adı veya bağlantısı<input name="name" required placeholder="https://t.me/yeni_bot" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="256"></label>
 <label>Kurulum kodu<input name="code" required type="password" minlength="20" maxlength="128"></label>
-<button>Telegram ile eşleştir</button></form><small>Kurulum · v2</small>`
+<button>Telegram ile eşleştir</button></form><small>Kurulum · v3</small>`
 
 export default {
   async fetch(req,env) {
@@ -66,7 +72,7 @@ export default {
       const form=await setupFields(req)
       if(!form)return problem("Form okunamadı. Bilgileri kurulum ekranından tekrar gönder.",400)
       if(!same(form.get("code"),env.KURULUM_KODU))return problem("Kurulum kodu eşleşmedi. Başında veya sonunda boşluk olup olmadığını kontrol et.")
-      req=new Request(url,{method:"POST",body:String(form.get("name")||"").trim().replace(/^@/,"").toLowerCase()})
+      req=new Request(url,{method:"POST",body:botName(form.get("name")||"")})
     } else if(!(["/hook","/video","/error"].includes(url.pathname) && req.method==="POST") &&
         !(url.pathname==="/image.jpg" && req.method==="GET"))return no()
     try {return await env.STUDIO.getByName("kare-v1").fetch(req)}
@@ -94,11 +100,13 @@ export class Studio {
   }
   async setup(req,origin){
     const name=await req.text()
-    if(!/^[a-z0-9_]{2,29}bot$/.test(name))return page("<p>Bot kullanıcı adını kontrol et.</p>")
     let me,hook
     try {
       me=await this.telegram("getMe")
-      if(me.username.toLowerCase()!==name)return page("<p>Token ile yeni kullanıcı adı eşleşmiyor. İşlem durdu.</p>")
+      if(typeof me.username!=="string" || !/^[a-z0-9_]{1,32}$/i.test(me.username))
+        return problem("Telegram botun kullanıcı adını doğrulayamadı. BotFather’daki yeni botu kontrol et.")
+      if(me.username.toLowerCase()!==name)
+        return problem("Cloudflare’daki token <b>@"+me.username+"</b> adlı bota ait. Bu yeni botunsa kurulum ekranına dönüp bu kullanıcı adını gir. Eski botunsa TELEGRAM_BOT_TOKEN ayarını düzelt. Bağlantı değiştirilmedi.",400)
       hook=await this.telegram("getWebhookInfo")
     } catch {return page("<p>Telegram token’ını kontrol et.</p>")}
     if(hook.url && hook.url!==origin+"/hook")return page("<p>Bu bot başka bir adrese bağlı. Yeni bir bot seç.</p>")
