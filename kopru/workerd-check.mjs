@@ -1,16 +1,14 @@
 // Run the deployed modules in workerd with isolated storage and simulated external APIs.
-import { createRequire } from "node:module"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
-const require=createRequire(import.meta.url)
-const {Miniflare,Response}=createRequire(require.resolve("wrangler/package.json"))("miniflare")
+import {Miniflare,Response} from "miniflare"
 const config=JSON.parse(readFileSync("wrangler.jsonc","utf8"))
 const compatibilityDate=config.compatibility_date
 const origin="https://kare-telegram-hibrit.demo.workers.dev"
 const code="setup-test-only".repeat(2)
 const calls=[]
 let hook
-const mf=new Miniflare({workers:[{
+const mf=new Miniflare({
   compatibilityDate,
   modules:true,
   scriptPath:config.main,
@@ -29,7 +27,7 @@ const mf=new Miniflare({workers:[{
     const result={getMe:{username:"Example_test_bot",id:1},getWebhookInfo:{url:""},setWebhook:true,sendMessage:{message_id:7}}[method]
     return Response.json({ok:true,result})
   }
-}]})
+})
 try{
   const response=await mf.dispatchFetch(origin+"/kur",{method:"POST",headers:{"Origin":origin,"Content-Type":"application/x-www-form-urlencoded"},
     body:new URLSearchParams({code,name:"https://web.telegram.org/k/#@Example_test_bot"}).toString()})
