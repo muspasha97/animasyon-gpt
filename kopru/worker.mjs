@@ -56,7 +56,27 @@ const setupForm=`<h1>Yeni botu bağla</h1><p>BotFather’ın yeni bot için verd
 <form method="post" action="/kur" autocomplete="off">
 <label>Botun kullanıcı adı veya bağlantısı<input name="name" required placeholder="https://t.me/yeni_bot" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="256"></label>
 <label>Kurulum kodu<input name="code" required type="password" minlength="20" maxlength="128"></label>
-<button>Telegram ile eşleştir</button></form><small>Kurulum · v3</small>`
+<button>Telegram ile eşleştir</button></form><small>Kurulum · v4</small>`
+
+// Never include request URLs, credentials or raw upstream errors in diagnostics.
+class TelegramError extends Error {
+  constructor(code){super("Telegram");this.code=code}
+}
+function botToken(env){
+  const token=String(env.TELEGRAM_BOT_TOKEN||"").replace(/[\s\u200b-\u200f\u2066-\u2069\ufeff]/g,"")
+  if(!/^[0-9]+:[a-zA-Z0-9_-]{20,}$/.test(token))throw new TelegramError("FORMAT")
+  return token
+}
+function telegramProblem(step,error){
+  const code=error instanceof TelegramError?error.code:"NETWORK"
+  const label="<b>"+step+" · "+code+"</b><br>"
+  if(code==="FORMAT")return problem(label+"TELEGRAM_BOT_TOKEN biçimi hatalı. BotFather’ın verdiği rakamla başlayan anahtarın tamamını Cloudflare’a tek başına yapıştır. Başına bot ekleme.",400)
+  if(code===401 || code===404)return problem(label+"Telegram bu isteği kabul etmedi. Yeni botun güncel token’ını BotFather’dan tekrar kopyalayıp TELEGRAM_BOT_TOKEN alanına kaydet ve Deploy seç.",400)
+  if(code===429)return problem(label+"Telegram istekleri geçici olarak sınırladı. Birkaç dakika sonra tekrar dene.",429)
+  if(step==="setWebhook" && code===400)return problem(label+"Telegram bağlantı adresini kabul etmedi. Worker’ın herkese açık workers.dev adresini ve erişim ayarlarını kontrol et.",400)
+  if(code==="NETWORK" || code==="RESPONSE" || code>=500)return problem(label+"Telegram’a ulaşılamadı veya beklenen yanıt alınamadı. Biraz sonra yeniden dene. Şimdilik token’ı değiştirme.",502)
+  return problem(label+"Telegram isteği tamamlanamadı. Yardım için yalnızca yukarıdaki işlem adını ve hata kodunu paylaş.",400)
+}
 
 export default {
   async fetch(req,env) {
@@ -84,11 +104,14 @@ export class Studio {
   constructor(ctx,env){this.ctx=ctx;this.db=ctx.storage;this.env=env}
   async telegram(method,body={}){
     const form=body instanceof FormData
-    const result=await fetch("https://api.telegram.org/bot"+this.env.TELEGRAM_BOT_TOKEN+"/"+method,{
+    const result=await fetch("https://api.telegram.org/bot"+botToken(this.env)+"/"+method,{
       method:"POST",redirect:"error",headers:form?{}:{"Content-Type":"application/json"},
       body:form?body:JSON.stringify(body)})
-    const data=await result.json()
-    if(!result.ok || !data.ok)throw new Error("Telegram")
+    const data=await result.json().catch(()=>null)
+    if(!result.ok || !data?.ok){
+      const code=Number.isInteger(data?.error_code)?data.error_code:result.status
+      throw new TelegramError(code>=400 && code<=599?code:"RESPONSE")
+    }
     return data.result
   }
   async say(text,extra={}){
@@ -108,7 +131,8 @@ export class Studio {
       if(me.username.toLowerCase()!==name)
         return problem("Cloudflare’daki token <b>@"+me.username+"</b> adlı bota ait. Bu yeni botunsa kurulum ekranına dönüp bu kullanıcı adını gir. Eski botunsa TELEGRAM_BOT_TOKEN ayarını düzelt. Bağlantı değiştirilmedi.",400)
       hook=await this.telegram("getWebhookInfo")
-    } catch {return page("<p>Telegram token’ını kontrol et.</p>")}
+    } catch(error){return telegramProblem(me?"getWebhookInfo":"getMe",error)}
+    if(typeof hook?.url!=="string")return telegramProblem("getWebhookInfo",new TelegramError("RESPONSE"))
     if(hook.url && hook.url!==origin+"/hook")return page("<p>Bu bot başka bir adrese bağlı. Yeni bir bot seç.</p>")
     const existing=await this.db.get("bot")
     if(existing && existing!==me.id)return problem("Bu Worker başka bir botla eşleştirilmiş. Mevcut bağlantı korundu.")
@@ -116,7 +140,9 @@ export class Studio {
     if(!check.ok)return page("<p>GitHub dalını ve erişim anahtarını kontrol et.</p>")
     const secret=(await this.db.get("hook"))||random()+random()
     await this.db.put({hook:secret,origin,bot:me.id})
-    await this.telegram("setWebhook",{url:origin+"/hook",secret_token:secret,allowed_updates:["message","callback_query"],max_connections:1})
+    try{
+      await this.telegram("setWebhook",{url:origin+"/hook",secret_token:secret,allowed_updates:["message","callback_query"],max_connections:1})
+    }catch(error){return telegramProblem("setWebhook",error)}
     if(await this.db.get("owner"))return page("<p>Bağlantı yenilendi. Mevcut kullanıcı korunuyor.</p>")
     const pin=random()
     await this.db.put("pair",{pin,until:Date.now()+600000})
@@ -264,7 +290,7 @@ export class Studio {
   async image(req){
     const d=await this.db.get("image")
     if(!d || d.until<Date.now() || !same(new URL(req.url).searchParams.get("key"),d.key))return no()
-    const r=await fetch("https://api.telegram.org/file/bot"+this.env.TELEGRAM_BOT_TOKEN+"/"+d.path,{redirect:"error"})
+    const r=await fetch("https://api.telegram.org/file/bot"+botToken(this.env)+"/"+d.path,{redirect:"error"})
     if(!r.ok)return no()
     return new Response(r.body,{headers:{"Content-Type":"image/jpeg","Cache-Control":"private, no-store","X-Robots-Tag":"noindex"}})
   }

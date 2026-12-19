@@ -111,7 +111,7 @@ test("kurulum formu kendi alanından gelen POST isteğini kabul eder",async()=>{
   const form=new URLSearchParams({name:"@KareTestBot",code:bot.env.KURULUM_KODU})
   const home=await worker.fetch(new Request(origin),bot.env)
   assert.equal(home.headers.get("Referrer-Policy"),"same-origin")
-  assert.match(await home.text(),/Kurulum · v3/)
+  assert.match(await home.text(),/Kurulum · v4/)
   for(const source of ["null","https://example.com"]){
     const r=await send(form,source)
     assert.equal(r.status,403)
@@ -150,4 +150,40 @@ test("BotFather bağlantısı karşılaştırılır, hatalı ad webhook değişt
       assert.ok(html.includes("https://t.me/karetestbot?start="+db.get("pair").pin))
     }
   }
+})
+
+test("Telegram bağlantısında kopyalama boşlukları temizlenir ve hata ekranı sırları göstermez",async t=>{
+  const fake="12345:"+"A".repeat(35)
+  const run=async(token,respond)=>{
+    const {bot,log}=studio()
+    bot.env.TELEGRAM_BOT_TOKEN=token
+    delete bot.telegram
+    const original=globalThis.fetch
+    const calls=[]
+    try {
+      globalThis.fetch=async url=>{
+        assert.ok(url.startsWith("https://api.telegram.org/bot"+fake+"/"))
+        calls.push(url.split("/").pop())
+        return respond(calls.at(-1))
+      }
+      const r=await bot.setup(new Request(origin+"/kur",{method:"POST",body:"karetestbot"}),origin)
+      const html=await r.text()
+      assert.ok(!html.includes(fake) && !html.includes("api.telegram.org") && !html.includes("private-message"))
+      return {html,calls,log}
+    }finally{globalThis.fetch=original}
+  }
+  const good=m=>Response.json({ok:true,result:m==="getMe"?{id:100,username:"KareTestBot"}:m==="getWebhookInfo"?{url:""}:true})
+  const ok=await run("  \u200b"+fake+"\n",good)
+  assert.deepEqual(ok.calls,["getMe","getWebhookInfo","setWebhook"])
+  assert.match(ok.html,/Son bir adım/)
+  const invalid=await run("invalid",good)
+  assert.match(invalid.html,/getMe · FORMAT/)
+  assert.equal(invalid.calls.length,0)
+  for(const [step,status] of [["getMe",401],["getMe",404],["getWebhookInfo",429],["setWebhook",400],["getMe",502]]){
+    const result=await run(fake,m=>m===step?Response.json({ok:false,error_code:status,description:"private-message"+fake},{status}):good(m))
+    assert.ok(result.html.includes(step+" · "+status))
+    assert.equal(result.calls.at(-1),step)
+  }
+  const offline=await run(fake,()=>{throw new Error("private-message"+fake)})
+  assert.match(offline.html,/getMe · NETWORK/)
 })
