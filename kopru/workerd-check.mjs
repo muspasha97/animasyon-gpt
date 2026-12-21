@@ -12,19 +12,27 @@ const sha="a".repeat(40)
 const alg={name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"}
 const keys=await crypto.subtle.generateKey({...alg,modulusLength:2048,publicExponent:new Uint8Array([1,0,1])},true,["sign","verify"])
 const pub=await crypto.subtle.exportKey("jwk",keys.publicKey)
-const messages=[]
+const messages=[], modelCalls=[]
 let hook,committed,delivered=0
 const mf=new Miniflare({
   compatibilityDate,
   modules:true,
   scriptPath:config.main,
-  bindings:{TELEGRAM_BOT_TOKEN:"1:"+"x".repeat(35),KARE_GITHUB_TOKEN:"example",KURULUM_KODU:code},
+  bindings:{TELEGRAM_BOT_TOKEN:"1:"+"x".repeat(35),KARE_GITHUB_TOKEN:"example",KURULUM_KODU:code,...(movie?{ASTRA_ENABLED:"yes",OPENAI_API_KEY:"test-only"}:{})},
   durableObjects:{STUDIO:{className:"Studio",useSQLite:true}},
   outboundService:async req=>{
     const url=new URL(req.url)
     if(url.hostname==="token.actions.githubusercontent.com"){
       assert.equal(url.pathname,"/.well-known/jwks")
       return Response.json({keys:[{...pub,kid:"test"}]})
+    }
+    if(url.hostname==="api.openai.com"){
+      const body=await req.json()
+      assert.equal(body.model,"gpt-6.3-astra")
+      const content=body.input[0].content
+      modelCalls.push(content.length-1)
+      const decision=modelCalls.length===1?{decision:"replace",code:"module.exports=()=>{}"}:{decision:"accept",code:""}
+      return Response.json({status:"completed",output:[{content:[{type:"output_text",text:JSON.stringify(decision)}]}]})
     }
     if(url.hostname==="api.github.com"){
       if(req.method==="PUT"){
@@ -77,8 +85,8 @@ try{
         body:JSON.stringify({update_id:++update,...fields})})
       assert.equal(r.status,200)
     }
-    await push("2 sn Kapadokya'da balon")
-    await push("Mavi olsun daha hızlı gitsin")
+    await push("/3d 2 sn Kapadokya'da balon")
+    await push("/3d Mavi olsun daha hızlı gitsin")
     const ok=messages.at(-1).reply_markup.inline_keyboard[0][0].callback_data
     await push("",ok)
     for(let i=0;i<120&&!messages.some(m=>m.text.includes(sha));i++)await new Promise(resolve=>setTimeout(resolve,100))
@@ -96,6 +104,25 @@ try{
     assert.equal(delivered,1)
     await push("/durum")
     assert.match(messages.at(-1).text,/Film teslim edildi/)
+    await push("Kafede gitar çalan iki müzisyen")
+    assert.equal(modelCalls.length,0)
+    const confirm=messages.at(-1).reply_markup.inline_keyboard[0][0]
+    assert.match(confirm.text,/Ücretli/)
+    await push("",confirm.callback_data)
+    for(let i=0;i<120&&messages.filter(m=>m.text.includes(sha)).length<2;i++)
+      await new Promise(resolve=>setTimeout(resolve,100))
+    assert.deepEqual(committed,{origin,plan:{type:"astra",seconds:15}})
+    const direct=(stage,images=[])=>mf.dispatchFetch(origin+"/direction",{method:"POST",
+      headers:{Authorization:token,"Content-Type":"application/json"},body:JSON.stringify({stage,images})})
+    assert.equal((await send()).status,403)
+    const written=await direct("write")
+    assert.equal(written.status,200,await written.text())
+    assert.equal((await direct("write")).status,403)
+    assert.equal((await direct("review",Array(6).fill("/9j/AA=="))).status,200)
+    assert.deepEqual(modelCalls,[0,6])
+    assert.equal((await send()).status,200)
+    assert.equal(delivered,2)
+    console.log("workerd OK • OIDC, Astra mock, protected delivery")
     console.log("workerd OK • draft edit, approval, alarm, commit, verified MP4 multipart, replay blocked")
   }
 }finally{await mf.dispose()}
