@@ -30,20 +30,37 @@ GitHub Actions Secrets’a bot token’ı ekleme. Bu dal teslim sırasında GitH
 
 Cloudflare’ın verdiği `https://kare-telegram-hibrit.<alt-alanın>.workers.dev` adresini aç. Sadece yeni bot kullanıcı adını ve kurulum kodunu gir. Kurulum sayfası token istemez. Ad uyuşmazsa veya farklı bir webhook varsa işlem durur. Bağlantı başarılıysa ekrandaki özel bağlantıyı 10 dakika içinde kendi Telegram hesabında açıp **Başlat** düğmesine dokun. Bu bağlantıyı paylaşma. Bot diğer kullanıcıların mesajlarını ve grup sohbetlerini yok sayar. İlk eşleştirmeden sonra `KURULUM_KODU` ayarını kaldırıp yeniden yayımlayabilirsin. Bu işlem kurulum formunu devre dışı bırakır, mevcut eşleştirme korunur.
 
-## 5. İlk filmi dene
+## 5. 3B sohbeti dene
 
-`/kopek` yaz. Taslakta **Yayımla ve üret** seçeneğine dokununca 7 saniyelik Çiçekçinin Çırağı hazırlanır. GitHub kontrol bağlantısı gelir. Sonuç sesli MP4 olarak aynı sohbete gönderilir.
+Önceden bağladığın botu tekrar eşleştirmen gerekmez. `/durum` yanıtında **3B v2** görünür. `/test` mesajı 5 saniyelik Kapadokya taslağı açar. **Yayımla ve üret** onayından sonra GitHub Actions filmi derler, ses ve kare kontrolünden geçirir ve Worker yalnızca eşleşmiş özel sohbete yollar.
 
-| Komut veya mesaj | İşlev |
+| Mesaj | Sonuç |
 | --- | --- |
-| `/arsiv`, ardından `/film 5` | 11 arşiv filmi ve bir kıyı örneği arasından Fener’i seçer. |
-| `3 sn gün batımında kırmızı tramvay` | Yerleşik sahne motorunu kullanır. Birden çok çekimi alt alta yaz. |
-| `3 sn 8 domino` | Blender ile fizik simülasyonu yapar. Bu iş daha uzun sürebilir. |
-| `/yeni Gece ormanda çamların üzerinden bir roket yükselsin` | Fikri Workers AI ile sınırlı bir 2B çizim planına çevirir. Taslağı incele. |
-| `/iptal` | Onaylanmamış taslağı siler. Yayımlanmış sahneyi geri çekmez. |
-| `/durum` | Son üretimin durumunu veya GitHub denetim bağlantısını gösterir. |
+| 15 saniye Kapadokya’da kırmızı balon | Three.js ile üç planlı film |
+| Gece olsun, kamerayı yaklaştır | Son sahnenin ışığını ve kamerasını değiştirir |
+| 20 sn İstanbul Boğazı’nda vapur, gün batımı | Su ve sahil, hareketli vapur |
+| Mavi araba, geniş açı | Dağ yolu |
+| Gece kırmızı tramvay | Orman ve raylar |
+| Roket havalansın | Dağların üzerinde yükseliş |
+| /tekrar | Son taslağı veya 24 saat içindeki son onaylı planı yeniden açar |
+| /iptal veya /sifirla | Taslağı siler veya kayıtlı son sahneyi de unutur |
+| /durum | Sürüm, Astra durumu ve son işlem |
+| /serbest | GitHub aktarımından 3 dakika sonra takılmış beklemeyi kaldırır. Artık eski işin MP4’ü kabul edilmez |
+| /kopek | 7 sn Çiçekçinin Çırağı |
+| /arsiv ve /film 5 | Hazır filmler ve Fener |
+| /klasik 3 sn tramvay | Önceki yerleşik motor |
+| 4 sn 12 domino | Blender fizik sahnesi |
+| /yeni Gece çamların üzerinden bir roket yükselsin | Önceki Workers AI 2B taslağı |
 
-Yerleşik sahneler 1–4 çekim, çekim başına 2–12 sn ve toplam en fazla 24 sn destekler. Domino 8–32 taşla çalışır. `/yeni` 2–12 saniye içinde hareket eden şekiller, ağaç, roket, su, yelkenli ve kuş gibi sınırlı çizimlerden oluşur. Her hayal edilen karakteri üretemez. Modelden gelen komutlar veya Python kodu çalıştırılmaz. Sahne kaynakları `sahneler/telegram/` içinde tutulur. Aynı anda bir üretim kabul edilir. Taslaklar 10 dakika geçerlidir.
+3B filmler 2–20 sn, 1280 × 720, 24 kare/sn. Ön izleme bir metin taslağıdır. Varsayılan 15 saniye. Renkler kırmızı, mavi, yeşil, sarı, pembe, beyaz ve siyah. Yakın çekim, geniş açı, çevresinde dön ve üç plan seçeneklerini kullan. Son taslağın düğmesi 10 dakika çalışır. Aynı sahneye ait düzenlemeler son ayarları korur.
+
+## 6. Model ve kullanım
+
+- Beş yerleşik sahnede model çağrısı yoktur. Diğer konularda bot, önceki basit motoru veya bağlı Workers AI üzerinden sınırlı bir 3B sahne planını kullanır. Model, geometrik parçalar ile hareket komutları üretir. Bazı fikirler bu biçime sığmayabilir. Kod çalıştırma veya serbest metin yayımlama yetkisi verilmez.
+- `/yeni` ve yapay zekâ gerektiren düz metinler Cloudflare’a gider. Workers AI için bu bot günde toplam en çok 12 taslak isteği yapar. Bu, paylaşılan hesap kotasının veya ücretli plandaki diğer kullanımların sınırı değildir. Ücretsiz planın kotasını kontrol et. Modeli tamamen kapatmak için `WORKERS_AI_OFF=yes` ayarla.
+- Astra varsayılan olarak kapalıdır. Yalnız ücretli kullanımı ayrıca seçtiğinde Cloudflare Worker çalışma zamanı sırrı `OPENAI_API_KEY` ve `ASTRA_ENABLED=yes` birlikte gerekir. Bundan sonra yalnızca `/astra` ile başlayan istekler ücretli Responses API'ye gider. Önceki 3B plan ve konu OpenAI'a iletilir. Her talep tek çağrı, en fazla 5000 çıktı tokenı. Model planlama sırasında ücrete neden olabilir. Yayımlamayı iptal etmek bu ücreti geri almaz. Anahtarı mesajla gönderme veya depoya ekleme.
+- Yeni çizim motoru `kopru/sinema` içinde. Three.js r161, MIT lisansıyla birlikte sabitlenmiştir. Sahne programını hem Worker hem Python denetler. Otomatik kontroller dosya, süre, kareler ve ses üzerindedir. Sanatsal kalite değerlendirmesi için görüntüyü izle.
+- `probe: true` içeren bakım denemeleri GitHub imzasını, MP4'ü, webhook'u ve eşleşmiş sohbet erişimini sınar. Telegram'a mesaj göndermez. Normal teslimde bekleyen işin commit kimliği ayrıca eşleşmelidir.
 
 ## Gizlilik, kullanım ve ücret
 

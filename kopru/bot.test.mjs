@@ -1,11 +1,12 @@
 import {test} from "node:test"
 import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
+import {parse,sample,direct,validateScene} from "./director.mjs"
 import worker,{Studio} from "./worker.mjs"
 import {vector,local,design} from "./plan.mjs"
 import {verify} from "./oidc.mjs"
 const origin="https://kare-telegram-hibrit.test.workers.dev"
-const sample=JSON.parse(readFileSync(new URL("./ornek.json",import.meta.url)))
+const vectorSample=JSON.parse(readFileSync(new URL("./ornek.json",import.meta.url)))
 const sha="a".repeat(40)
 class Store extends Map{
   put(k,v){if(typeof k==="string")this.set(k,v);else for(let key in k)this.set(key,k[key])}
@@ -42,10 +43,10 @@ test("normalleştirme ve sınırlar",()=>{
   for(const s of ["X","/film 14","1 sn araba","12 sn top|12 sn balon|2 sn araba","400 domino"])assert.throws(()=>local(s))
 })
 test("yeni çizimde yalnızca veri kabul edilir",async()=>{
-  const p=await design({run:async()=>({response:{...sample,cmd:"unexpected"}})},"yelkenli")
-  assert.deepEqual(p,sample)
-  assert.throws(()=>vector({...sample,layers:[{...sample.layers[1],shape:"exec"}]}))
-  assert.throws(()=>vector({...sample,seconds:120}))
+  const p=await design({run:async()=>({response:{...vectorSample,cmd:"unexpected"}})},"yelkenli")
+  assert.deepEqual(p,vectorSample)
+  assert.throws(()=>vector({...vectorSample,layers:[{...vectorSample.layers[1],shape:"exec"}]}))
+  assert.throws(()=>vector({...vectorSample,seconds:120}))
 })
 test("eşleşme, kullanıcı ayrımı, onay ve mükerrer tıklama",async()=>{
   const {bot,db,log,push}=studio()
@@ -67,7 +68,7 @@ test("eşleşme, kullanıcı ayrımı, onay ve mükerrer tıklama",async()=>{
   assert.equal(commits.length,1)
   const body=JSON.parse(commits[0][1].body)
   assert.equal(body.branch,"telegram-hibrit")
-  assert.deepEqual(JSON.parse(Buffer.from(body.content,"base64").toString()),{origin,plan:{type:"studio",story:"4 sn kırmızı tramvay"}})
+  assert.deepEqual(JSON.parse(Buffer.from(body.content,"base64").toString()),{origin,plan:{...sample,world:"rail"}})
   assert.equal(db.get("busy").sha,sha)
   assert.equal((await bot.fetch(new Request(origin+"/video",{method:"POST"}))).status,403)
 })
@@ -100,6 +101,19 @@ test("OIDC doğru iş ve commit için geçerli",async()=>{
   assert(await verify(token,origin,sha,load))
   assert(!await verify(token,origin,"bad",load))
   assert(!await verify(token,origin+"/other",sha,load))
+  const {bot,db,log}=studio()
+  db.put({owner:22,busy:{sha,until:Date.now()+90000}})
+  const real=globalThis.fetch
+  globalThis.fetch=load
+  try{
+    const post=()=>bot.fetch(new Request(origin+"/video",{method:"POST",headers:{Authorization:token},
+        body:new Blob(["0000ftyp"+"0".repeat(120)],{type:"video/mp4"})}))
+    assert.equal((await post()).status,200)
+    assert.equal((await post()).status,403)
+    assert.equal(log.filter(x=>x[0]==="sendVideo").length,1)
+    assert.equal(log[0][1].get("chat_id"),"22")
+    assert.equal(log[0][1].get("video").name,"kare.mp4")
+  }finally{globalThis.fetch=real}
 })
 
 test("kurulum formu kendi alanından gelen POST isteğini kabul eder",async()=>{
@@ -190,4 +204,65 @@ test("Telegram bağlantısında kopyalama boşlukları temizlenir ve hata ekran�
   assert.equal(redirected.calls.length,1)
   const offline=await run(fake,()=>{throw new Error("private-message"+fake)})
   assert.match(offline.html,/getMe · NETWORK/)
+})
+test("Sohbetle 3B düzenleme, eski düğme, son plan ve iptal",async()=>{
+  const {bot,db,push,log}=studio()
+  db.put("owner",71)
+  await push(71,"Kapadokya’da 18 saniyelik kırmızı balon")
+  const first=db.get("draft")
+  assert.equal(first.plan.seconds,18)
+  await push(71,"Şimdi gece olsun kamerayı yaklaştır mavi yap")
+  const edited=db.get("draft")
+  assert.deepEqual(edited.plan,{...sample,seconds:18,light:"night",lens:"close",paint:"blue"})
+  await push(71,"","ok:"+first.id)
+  assert(!db.get("task"))
+  await push(71,"","ok:"+edited.id)
+  await bot.alarm()
+  assert.equal(log.filter(r=>r[1]?.method==="PUT").length,1)
+  db.get("busy").until-=181000
+  await bot.alarm()
+  assert.match(db.get("busy").status,/serbest/)
+  await push(71,"/serbest")
+  await push(71,"geniş açı")
+  assert.equal(db.get("draft").plan.lens,"wide")
+  await push(71,"/sifirla")
+  assert(!db.has("last")&&!db.has("draft"))
+  await push(71,"/test")
+  assert.equal(db.get("draft").plan.seconds,5)
+  await push(71,"/klasik 3 sn kırmızı tramvay")
+  assert.equal(db.get("draft").plan.type,"studio")
+})
+test("Ücretli çağrı anahtar olsa bile kendiliğinden başlamaz",async()=>{
+  const {bot,db,push,log}=studio()
+  db.put("owner",1)
+  bot.env.OPENAI_API_KEY="fake"
+  await push(1,"/astra bir sahne")
+  assert.match(log.at(-1)[1].text,/kapalı/)
+  assert(!db.has("task"))
+  bot.env.AI={run:async()=>({response:{...sample,cmd:"bad"}})}
+  await push(1,"Kek üstünde mumların dansı")
+  assert.equal(db.get("task").input.provider,"workers")
+  await bot.alarm()
+  assert.deepEqual(db.get("draft").plan,sample)
+  db.put("budget",{day:Math.floor(Date.now()/86400000),count:12})
+  await push(1,"Kek üstünde mumların dansı")
+  assert(!db.has("task"))
+  assert.match(log.at(-1)[1].text,/12/)
+})
+test("Astra yanıtı yalnızca sınırları doğrulanan sahne verisine dönüşür",async()=>{
+  const real=globalThis.fetch
+  globalThis.fetch=async(url,o)=>{
+    assert.equal(url,"https://api.openai.com/v1/responses")
+    assert.equal(JSON.parse(o.body).store,false)
+    assert.equal(JSON.parse(o.body).model,"gpt-6.3-astra")
+    return Response.json({status:"completed",output:[{content:[{type:"output_text",text:JSON.stringify({...sample,cmd:"bad"})}]}]})
+  }
+  try{
+    const p=await direct({ASTRA_ENABLED:"yes",OPENAI_API_KEY:"mock"},{provider:"astra",text:"Vadi"})
+    assert.deepEqual(p,sample)
+  }finally{globalThis.fetch=real}
+  for(const bad of [{world:"stage"},{objects:[{shape:"script"}]},{seconds:30},{lens:"__proto__"}])assert.throws(()=>validateScene({...sample,...bad}))
+  assert.equal(parse("20 saniye mavi araba").world,"road")
+  assert.equal(parse("İstanbul Boğazı'nda gün batımında vapur").light,"sunset")
+  assert.equal(parse("roket havalansın").world,"launch")
 })

@@ -62,6 +62,8 @@ def publish(origin, success, probe=False):
         req.add_header("X-Kare-Commit",os.environ["GITHUB_SHA"])
     with receive(opener,req,"Worker",100) as r:
         require(r.status==200 and r.read(10)==b"ok")
+        if probe:
+            require(r.headers.get("X-Kare-Version")=="3d-v2")
     require(send or not success)
     print("Probe OK • OIDC, MP4, webhook, private chat" if probe else "Worker OK")
 

@@ -1,5 +1,7 @@
 # Kare Atölyesi
 
+**3B sohbet v2** · Telegram’da `/test` veya “15 sn Kapadokya’da kırmızı balon” yaz. “Gece olsun” ile sahneyi düzenle, ardından onayla. [Motorlar, gizlilik ve testler](TELEGRAM.md#5-3b-sohbeti-dene)
+
 **[Telegram botunu kur ve ilk filmi üret](TELEGRAM.md)** · Bu dalda Cloudflare bağlantısı ve GitHub Actions ile MP4 üretimi var. Botu eşleştirdikten sonra `/kopek` yaz. Aşağıdaki tarayıcı stüdyosu ayrıca kullanılabilir.
 
 Türkçe kısa sahneler ve 11 eski filmin yeniden çizilmiş sürümleri. Kendi bilgisayarına Python, model veya Blender kurman gerekmez.
