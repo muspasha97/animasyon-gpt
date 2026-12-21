@@ -1,0 +1,14 @@
+{
+  "origin": "https://kare-telegram-hibrit.muspasha97.workers.dev",
+  "plan": {
+    "type": "cinema",
+    "world": "valley",
+    "light": "dawn",
+    "seconds": 15,
+    "paint": "red",
+    "lens": "film",
+    "pace": "normal",
+    "objects": []
+  },
+  "probe": true
+}
