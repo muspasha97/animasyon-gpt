@@ -77,7 +77,7 @@ def publish(origin, success, probe=False):
     with receive(opener,req,"Worker",100) as r:
         require(r.status==200 and r.read(10)==b"ok")
         if probe:
-            require(r.headers.get("X-Kare-Version")=="3d-v3")
+            require(r.headers.get("X-Kare-Version")=="3d-v3.1")
     require(send or not success)
     print("Probe OK • OIDC, MP4, webhook, private chat" if probe else "Worker OK")
 

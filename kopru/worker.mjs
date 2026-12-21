@@ -209,7 +209,7 @@ export class Studio {
     if(!action && text==="/durum"){
       const draft=await this.db.get("draft")
       const state=busy?.status || (draft?.until>now?"Taslak onay bekliyor.":await this.db.get("status")) || "Hazır."
-      return this.say("Kare • 3B v3 · "+(astraEnabled(this.env)?"Astra açık":"Astra kapalı")+"\n"+state)
+      return this.say("Kare • 3B v3.1 · "+(astraEnabled(this.env)?"Astra açık":"Astra kapalı")+"\n"+state)
     }
     if(!action && text==="/serbest" && busy?.sha && !busy.sending && now>=busy.until-42*60000){
       await this.finish("Bekleme kaldırıldı. GitHub işi durmayabilir, eski sonuç iletilmez. /tekrar ile yeniden dene.")
@@ -367,7 +367,7 @@ export class Studio {
         if(me.id!==await this.db.get("bot") || hook.url!==origin+"/hook")return reply("WEBHOOK",409)
         const chat=await this.telegram("getChat",{chat_id:owner})
         if(chat.id!==owner || chat.type!=="private")return reply("CHAT",409)
-        return new Response("ok",{headers:{"Cache-Control":"no-store","X-Kare-Version":"3d-v3"}})
+        return new Response("ok",{headers:{"Cache-Control":"no-store","X-Kare-Version":"3d-v3.1"}})
       }catch(err){return reply("TELEGRAM_"+(err.code||"NETWORK"),502)}
     }
     const current=await this.db.get("busy")
@@ -393,8 +393,18 @@ export class Studio {
     }
   }
   async direction(req,job){
-    if(!job?.brief||!astraEnabled(this.env)||!(Number(req.headers.get("Content-Length"))>0&&Number(req.headers.get("Content-Length"))<1200000))return no()
-    const data=await req.json().catch(()=>null)
+    if(!job?.brief||!astraEnabled(this.env)||!req.body)return no()
+    // Proxies can omit Content-Length. Bound the actual stream, even on chunked requests.
+    const limit=1200000
+    if(Number(req.headers.get("Content-Length"))>=limit)return no()
+    const bytes=new Uint8Array(limit)
+    let used=0,data
+    for await(const chunk of req.body){
+      if(used+chunk.byteLength>=limit)return no()
+      bytes.set(chunk,used)
+      used+=chunk.byteLength
+    }
+    try{data=JSON.parse(new TextDecoder().decode(bytes.subarray(0,used)))}catch{return no()}
     const {stage,images=[],failure=""}=data||{}
     if(!["write","review","verify"].includes(stage)||!Array.isArray(images)||!["","compile","empty"].includes(failure))return no()
     if(stage==="write"?(images.length||failure):(failure?images.length||stage==="verify":images.length!==6))return no()

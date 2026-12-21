@@ -282,10 +282,12 @@ test("Astra onay, özel metin, altı kare, düzeltme, tekrar koruması",async()=
     assert.deepEqual(JSON.parse(Buffer.from(JSON.parse(commit[1].body).content,"base64").toString()),{origin,plan:{type:"astra",seconds:15}})
     const request=(stage,images=[])=>{
       const body=JSON.stringify({stage,images})
-      return new Request(origin+"/direction",{method:"POST",body,headers:{"Content-Length":String(body.length)}})
+      return new Request(origin+"/direction",{method:"POST",body})
     }
     const step=(stage,images)=>bot.direction(request(stage,images),db.get("busy"))
     assert.equal((await bot.fetch(request("write"))).status,403)
+    const huge=new Request(origin+"/direction",{method:"POST",body:JSON.stringify({stage:"write",pad:"x".repeat(1200000)})})
+    assert.equal((await bot.direction(huge,db.get("busy"))).status,403)
     assert.equal((await step("write")).status,200)
     assert.equal((await step("write")).status,403)
     assert.equal((await step("review")).status,403)
