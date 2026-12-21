@@ -1,4 +1,5 @@
 import unittest
+import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from kopru.film import validate, build
@@ -18,5 +19,7 @@ class Cinema(unittest.TestCase):
     def test_3d(self):
         with TemporaryDirectory() as tmp:
             info=build(BASE,Path(tmp))
+            if Path("node_modules/miniflare").is_dir():
+                subprocess.run(["node","kopru/workerd-check.mjs",str(Path(tmp)/"film.mp4")],check=True,timeout=70)
             self.assertTrue(info['audio'])
             self.assertEqual((info['width'],info['height'],int(info['frames'])),(1280,720,48))
