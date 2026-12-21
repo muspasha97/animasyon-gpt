@@ -1,5 +1,5 @@
 import {local, films, design, describe} from "./plan.mjs"
-import {verify} from "./oidc.mjs"
+import {diagnose} from "./oidc.mjs"
 
 const repo="muspasha97/animasyon-gpt", branch="telegram-hibrit"
 const api="https://api.github.com/repos/"+repo
@@ -96,7 +96,7 @@ export default {
       if(!form)return problem("Form okunamadı. Bilgileri kurulum ekranından tekrar gönder.",400)
       if(!same(form.get("code"),env.KURULUM_KODU))return problem("Kurulum kodu eşleşmedi. Başında veya sonunda boşluk olup olmadığını kontrol et.")
       req=new Request(url,{method:"POST",body:botName(form.get("name")||"")})
-    } else if(!(["/hook","/video","/error"].includes(url.pathname) && req.method==="POST") &&
+    } else if(!(["/hook","/video","/error","/probe"].includes(url.pathname) && req.method==="POST") &&
         !(url.pathname==="/image.jpg" && req.method==="GET"))return no()
     try {return await env.STUDIO.getByName("kare-v1").fetch(req)}
     catch {return reply("Bağlantı kurulamadı.",503)}
@@ -158,7 +158,7 @@ export class Studio {
     const {origin,pathname}=new URL(req.url)
     if(pathname==="/kur")return this.setup(req,origin)
     if(origin!==await this.db.get("origin"))return no()
-    if(pathname==="/video" || pathname==="/error")return this.delivery(req,origin,pathname)
+    if(pathname==="/video" || pathname==="/error" || pathname==="/probe")return this.delivery(req,origin,pathname)
     if(pathname==="/image.jpg")return this.image(req)
     if(!same(req.headers.get("X-Telegram-Bot-Api-Secret-Token"),await this.db.get("hook")))return no()
     const u=await req.json(),cb=u.callback_query,m=cb?.message||u.message
@@ -269,9 +269,28 @@ export class Studio {
     if(notify)await this.say(status).catch(()=>{})
   }
   async delivery(req,origin,path){
+    // Diagnostics exercise the same signature and file checks, never send a message.
+    const probe=path==="/probe"
     const job=await this.db.get("busy")
-    if(!job?.sha || job.until<=Date.now() || job.sending)return no()
-    if(!await verify(req.headers.get("Authorization"),origin,job.sha).catch(()=>false))return no()
+    const sha=probe?req.headers.get("X-Kare-Commit"):job?.sha
+    if(!sha || !/^[a-f0-9]{40}$/.test(sha))return reply("NO_JOB",403)
+    if(!probe && (job.until<=Date.now() || job.sending))return reply("EXPIRED",409)
+    const code=await diagnose(req.headers.get("Authorization"),origin,sha).catch(()=>"OIDC")
+    if(code!=="OK")return reply(code,403)
+    if(probe){
+      const video=await req.blob()
+      if(video.size<64 || video.size>48000000 || await video.slice(4,8).text()!=="ftyp")return reply("FILE",400)
+      const owner=await this.db.get("owner")
+      if(!owner)return reply("PAIR",409)
+      try{
+        const me=await this.telegram("getMe")
+        const hook=await this.telegram("getWebhookInfo")
+        if(me.id!==await this.db.get("bot") || hook.url!==origin+"/hook")return reply("WEBHOOK",409)
+        const chat=await this.telegram("getChat",{chat_id:owner})
+        if(chat.id!==owner || chat.type!=="private")return reply("CHAT",409)
+        return reply()
+      }catch(err){return reply("TELEGRAM_"+(err.code||"NETWORK"),502)}
+    }
     const current=await this.db.get("busy")
     if(current?.sha!==job.sha || current.sending)return no()
     await this.db.put("busy",{...job,sending:true})
@@ -287,10 +306,10 @@ export class Studio {
       await this.telegram("sendVideo",form)
       await this.finish("Film teslim edildi • "+job.sha.slice(0,7),false)
       return reply()
-    }catch{
+    }catch(err){
       await this.db.put("busy",job)
       await this.say("Teslim edilemedi. 45 dakika içinde aynı GitHub işini tekrar çalıştırabilirsin.").catch(()=>{})
-      return reply("Teslim edilemedi",502)
+      return reply("TELEGRAM_"+(err.code||"NETWORK"),502)
     }
   }
   async image(req){

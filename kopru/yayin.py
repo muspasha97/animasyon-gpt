@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 import sys
+from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import build_opener, Request, HTTPRedirectHandler
 from .film import validate, require
@@ -24,29 +25,49 @@ def read_job():
     path = Path("sahneler/telegram") / (match[1]+".json")
     require(not path.is_symlink() and path.stat().st_size < 24000)
     data = json.loads(path.read_text())
-    require(set(data) == {"origin","plan"})
+    require(set(data) == {"origin","plan"} or (set(data) == {"origin","plan","probe"} and data["probe"] is True))
     require(re.fullmatch(r"https://kare-telegram-hibrit\.[a-z0-9-]+\.workers\.dev",data["origin"]))
-    return data["origin"], validate(data["plan"])
+    return data["origin"], validate(data["plan"]), data.get("probe", False)
 
 
-def publish(origin, success):
+def receive(opener, request, stage, timeout):
+    request.add_header("User-Agent","KareAtolyesi/2.0")
+    try:
+        return opener.open(request,timeout=timeout)
+    except HTTPError as error:
+        tag = ""
+        if stage=="Worker":
+            body=error.read(35)
+            if re.fullmatch(rb"[A-Z_]{2,18}[0-9]{0,3}",body):
+                tag=" "+body.decode()
+        sys.exit(f"{stage} HTTP {error.code}{tag}")
+    except (URLError, TimeoutError):
+        sys.exit(f"{stage} bağlantısı kurulamadı veya zaman aşımı")
+
+
+def publish(origin, success, probe=False):
     opener = build_opener(NoRedirect())
     url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
     url += ("&" if "?" in url else "?")+"audience="+quote(origin,safe="")
     req = Request(url,headers={"Authorization":"Bearer "+os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]})
-    with opener.open(req,timeout=20) as r:
+    with receive(opener,req,"GitHub OIDC",20) as r:
         jwt = json.load(r)["value"]
     video = OUT/"film.mp4"
     send = success and video.is_file() and 64 < video.stat().st_size <= 48_000_000
-    req = Request(origin+("/video" if send else "/error"),data=video.read_bytes() if send else b"",
+    if probe:
+        require(send)
+    req = Request(origin+("/probe" if probe else "/video" if send else "/error"),data=video.read_bytes() if send else b"",
                   headers={"Authorization":"Bearer "+jwt,"Content-Type":"video/mp4"})
-    with opener.open(req,timeout=100) as r:
+    if probe:
+        req.add_header("X-Kare-Commit",os.environ["GITHUB_SHA"])
+    with receive(opener,req,"Worker",100) as r:
         require(r.status==200 and r.read(10)==b"ok")
     require(send or not success)
+    print("Probe OK • OIDC, MP4, webhook, private chat" if probe else "Worker OK")
 
 
 def main(task):
-    origin, plan=read_job()
+    origin, plan, probe=read_job()
     if task=="check":
         with open(os.environ["GITHUB_OUTPUT"],"a") as out:
             print("blender="+("yes" if "domino" in plan.get("story","") else "no"),file=out)
@@ -56,7 +77,7 @@ def main(task):
         print(info)
         require(info["audio"] and int(info["frames"])>0)
     elif task=="send":
-        publish(origin,os.environ["RESULT"]=="success")
+        publish(origin,os.environ["RESULT"]=="success",probe)
     else:
         raise ValueError()
 
@@ -64,5 +85,5 @@ def main(task):
 if __name__=="__main__":
     try:
         main(sys.argv[1])
-    except Exception:
-        sys.exit("İşlem başarısız. Proje dosyasını, çalışma adımını ve Worker bağlantısını kontrol et.")
+    except Exception as exc:
+        sys.exit(f"{sys.argv[1]} başarısız • {type(exc).__name__}")
