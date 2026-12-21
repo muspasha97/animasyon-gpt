@@ -191,6 +191,7 @@ for(let i=4;i<58;i++){
   }
   for(let i=0;i<480;i++){
    let x=range(-112,112),z=range(-66,-9),h=range(1.2,8)
+   if(plan.world==="stage" && Math.hypot(x,z)<33)continue
    box(x,h/4,z,.3,h*.5,.3,navy)
    for(let j=0;j<3;j++)lathe(x,h*(.12+j*.21),z,[[h*(.27-j*.045),0],[0,h*.5]],8,j==2?0x347c62:0x125454,.1,i)
   }
@@ -273,8 +274,19 @@ for(const a of plan.objects){
  if(a.shape==='box')box(0,0,0,1,1,1,c)
  else if(a.shape==='sphere')lathe(0,0,0,Array.from({length:17},(_,k)=>[.5*sin(k*PI/16),-.5*cos(k*PI/16)]),20,c)
  else lathe(0,0,0,[[0,-.5],[.5,-.5],[a.shape==='cone'?0:.5,.5],[0,.5]],18,c)
+ for(let j=12;j<v.length;j+=13)v[j]=-.5
  flush(g);g.scale.set(a.w/10,a.h/10,a.d/10);extras.push([g,a])
 }
+// Fit the virtual set to its moving subject rather than a fixed focal point.
+const bounds=new T.Box3()
+for(const [,a] of extras){
+ for(const u of [0,1])for(const k of [-.5,.5]){
+  bounds.expandByPoint(new T.Vector3(a.x+a.dx*u+a.w*k,a.y+a.dy*u+a.h*k+(a.motion==="arc"&&k>0?35:0),a.z+a.dz*u+a.d*k))
+ }
+}
+const span=bounds.getSize(new T.Vector3()).multiplyScalar(.1)
+const center=bounds.getCenter(new T.Vector3()).multiplyScalar(.1)
+const setSize=Math.max(5,Math.hypot(span.x,span.z)*.94,span.y*1.78)
 const write=a=>fs.writeSync(1,Buffer.from(a.buffer)),floats=(...a)=>write(new Float32Array(a)),int=n=>write(new Int32Array([n]))
 int(parts.length)
 for(let [m,a] of parts){int(a.length/13);write(a)}
@@ -324,13 +336,17 @@ for(let frame=0;frame<frames;frame++){
    if(sea)subject.rotation.set(.021*sin(clock*1.6),0,.012*cos(clock*2.27))
    for(const wheel of wheels)wheel.rotation.z=-x/.43
    const y=rise+(sea?2.75:rail?1.83:road?1:rocket?2.75:4)
-   const z=subject.position.z, size=sea?14:rail?10:road?6:rocket?13:18
+   const z=subject.position.z, size=sea?14:rail?10:road?6:rocket?13:setSize
    const angle=plan.lens==='orbit'?phase*PI*1.63:plan.lens==='film'?
      (t<5?.77-.12*t:t<9?-.71+.19*(t-5):.36+.14*(t-9)):.21+.51*phase
    const dist=size*(plan.lens==='wide'?1.99:plan.lens==='close'?.81:plan.lens==='film'?(t<5?1.39-.057*t:t<9?.83:1.1+phase*.47):1.35)
    const h=rocket?-.18+.19*phase:plan.lens==='film'?(t<5?.51-.075*t:t<9?.16:.23+.09*(t-9)):.29
    cam.position.set(x+dist*sin(angle),y+h*size,z+dist*cos(angle))
-   cam.lookAt(x,y,z);cam.fov=45
+   if(plan.world==="stage"){
+    cam.position.add(center).sub(new T.Vector3(0,4,0))
+    cam.lookAt(center)
+   }else cam.lookAt(x,y,z)
+   cam.fov=45
  }
  for(const [g,a] of extras){
    const u=phase*phase*(3-2*phase)

@@ -88,7 +88,8 @@ vector<unsigned char> render(Shot &sh,int W,int H){
    }else if(tr.glow>0)color=tr.col*tr.glow+V{45,12,9};
    if(theme==1)color=color*V{1.08f,1.28f,1.24f};
    if(theme==2)color=color*V{1.13f,.86f,.94f};
-   if(theme==3 && tr.glow<=0){
+   if(theme==3 && tr.glow==-.5f)color=color*V{.82f,.85f,.98f};
+   else if(theme==3 && tr.glow<=0){
      float fire=tr.glow==-1?po.glow*expf(-.022f*powf((tr.a.y+tr.b.y+tr.c.y)/3-3,2)):0.f;
      color=color*V{.39f,.54f,.77f}+V{138,57,7}*fire;
    }
