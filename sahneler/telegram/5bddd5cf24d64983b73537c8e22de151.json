@@ -1,0 +1,14 @@
+{
+  "origin": "https://kare-telegram-hibrit.muspasha97.workers.dev",
+  "plan": {
+    "type": "cinema",
+    "world": "sea",
+    "seconds": 5,
+    "paint": "blue",
+    "light": "night",
+    "lens": "orbit",
+    "pace": "slow",
+    "objects": []
+  },
+  "probe": true
+}
