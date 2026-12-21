@@ -61,7 +61,8 @@ export async function direct(env,job,{stage,images=[],failure=""}){
   check(astraEnabled(env))
   const input=[{type:"input_text",text:JSON.stringify({stage,brief:job.brief,seconds:job.seconds,code:job.source,failure,frameFractions:[.05,.23,.42,.6,.77,.94]})},
     ...images.map(data=>({type:"input_image",image_url:"data:image/jpeg;base64,"+data,detail:"low"}))]
-  const r=await fetch("https://api.openai.com/v1/responses",{method:"POST",redirect:"error",signal:AbortSignal.timeout(210000),
+  // workerd accepts manual redirects. Reject every non-2xx response below.
+  const r=await fetch("https://api.openai.com/v1/responses",{method:"POST",redirect:"manual",signal:AbortSignal.timeout(210000),
     headers:{"Content-Type":"application/json",Authorization:"Bearer "+env.OPENAI_API_KEY.trim()},
     body:JSON.stringify({model:"gpt-6.3-astra",store:false,instructions,input:[{role:"user",content:input}],
       max_output_tokens:stage==="verify"?1200:14000,reasoning:{effort:"low"},text:{format:{type:"json_schema",name:"film",strict:true,schema}}})})

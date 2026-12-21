@@ -420,7 +420,10 @@ export class Studio {
       const next=result.decision==="accept"?"accepted":result.decision==="decline"?"declined":stage==="write"?"review":"verify"
       await this.db.put("busy",{...active,stage:next,source:result.code||"",status:next==="accepted"?"Görsel kontrol geçti. Film hazırlanıyor.":next==="declined"?"Sahne onaylanmadı.":"Önizleme hazırlanıyor."})
       return Response.json(result,{headers:{"Cache-Control":"no-store"}})
-    }catch{return reply("ASTRA",502)}
+    }catch(err){
+      const tag=err?.name==="TypeError"?"ASTRA_NETWORK":err?.name==="SyntaxError"?"ASTRA_JSON":err?.name==="TimeoutError"?"ASTRA_TIMEOUT":"ASTRA_RESPONSE"
+      return reply(tag,502)
+    }
   }
   async image(req){
     const d=await this.db.get("image")
