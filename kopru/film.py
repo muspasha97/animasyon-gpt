@@ -20,6 +20,9 @@ def require(condition):
 def validate(p):
     require(type(p) is dict)
     mode = p.get("type")
+    if mode == "cinema":
+        from .sinema import validate as cinema
+        return cinema(p)
     if mode == "puppy":
         require(set(p) == {"type"})
     elif mode == "archive":
@@ -132,10 +135,13 @@ def frame(plan, t):
 
 def build(p, folder):
     import subprocess
-    from motor import hikaye, sinema, media
     validate(p)
     folder = Path(folder)
     folder.mkdir(exist_ok=True,parents=True)
+    if p["type"]=="cinema":
+        from .sinema import build as cinema
+        return cinema(p,folder)
+    from motor import hikaye, sinema, media
     if p["type"]=="puppy":
         from .kelebek import build as puppy
         return puppy(folder)
