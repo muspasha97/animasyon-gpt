@@ -1,40 +1,40 @@
-import tempfile
-import json
+import os
+import subprocess
 import unittest
 from pathlib import Path
-from motor.arsiv import FILMS,Studio
-from motor.hikaye import parse,build
-from motor.kiyi import bounce
-from motor.sinema import film
+from tempfile import TemporaryDirectory
+from kopru.film import validate
+from kopru.sinema.studio import ROOT, board, produce, sandbox
 
 
 class StudioTests(unittest.TestCase):
-    def test_instructions(self):
-        a,b=parse("2 sn gece kırmızı araba sola gitsin.\n3 saniye sarı vapur ve mavi balon.")
-        self.assertEqual(a["direction"],-1)
-        self.assertEqual(a["sky"],"night")
-        self.assertEqual([x["kind"] for x in b["objects"]],["boat","balloon"])
-        self.assertEqual(parse("Bir araba yolda ilerliyor. Kırmızı renkte.")[0]["objects"][0]["color"],"#da4931")
-        for bad in ("","rastgele metin","99 sn top","1 domino", "9 sn araba\n9 sn araba\n9 sn araba"):
+    def test_gate(self):
+        for p in [dict(type="astra",seconds=15,code="no"),dict(type="cafe",seconds=16),dict(type="astra",seconds=True)]:
             with self.assertRaises(ValueError):
-                parse(bad)
+                validate(p)
+        self.assertEqual(board(bytes(640*360*3*6)),[])
+        self.assertIn("--network=none",sandbox(3))
+        self.assertIn("--read-only",sandbox(3))
 
-    def test_gravity(self):
-        self.assertGreater(bounce(.2),bounce(.4))
-        self.assertGreaterEqual(min(bounce(x/500) for x in range(3600)),0)
-        self.assertAlmostEqual(bounce(12),0)
+    def test_actors(self):
+        with TemporaryDirectory() as tmp:
+            with open(Path(tmp)/"scene.bin","wb") as out:
+                subprocess.run(["node",ROOT/"shoot.cjs",'{"seconds":2}',"./cafe.cjs"],stdout=out,check=True,timeout=30)
 
-    def test_film_keyframes(self):
-        for key,(_,duration,_) in FILMS.items():
-            with self.subTest(key=key):
-                first=Studio(.02).frame(key)
-                last=Studio(duration-.05).frame(key)
-                self.assertEqual(first.size,(1280,720))
-                self.assertNotEqual(first.tobytes(),last.tobytes())
-
-    def test_timebase(self):
-        with tempfile.TemporaryDirectory() as p:
-            r=build("2 sn kırmızı tramvay\n2 saniye gün batımında vapur\n2 sn yağmurda sarı araba\n2 sn top",p,progress=lambda _:None)
-            self.assertEqual(int(r["frames"]),192)
-            self.assertTrue(r["audio"])
-            self.assertAlmostEqual(r["seconds"],8,places=2)
+    @unittest.skipUnless(os.getenv("GITHUB_ACTIONS")=="true","Docker integration on Actions")
+    def test_offline_studio(self):
+        phases=[]
+        def stub(payload):
+            phases.append(payload["stage"])
+            if len(phases)==1:
+                return dict(decision="replace",code="module.exports=()=>{throw Error()}")
+            if len(phases)==2:
+                self.assertEqual(payload["failure"],"compile")
+                return dict(decision="replace",code=(ROOT/"cafe.cjs").read_text())
+            self.assertTrue(all(x.startswith("/9j/") for x in payload["images"]))
+            self.assertEqual(len(payload["images"]),6)
+            return dict(decision="accept")
+        with TemporaryDirectory() as tmp:
+            info=produce(dict(type="astra",seconds=2),Path(tmp),stub)
+            self.assertEqual(int(info["frames"]),48)
+            self.assertEqual(phases,["write","review","verify"])

@@ -12,7 +12,8 @@ const help=["Kare Atölyesi • 3B sinema","",
 "15 sn Kapadokya’da kırmızı balon",
 "Boğaz’da gün batımında vapur",
 "Gece olsun, kamerayı yaklaştır",
-"Diğer konular için 3B çizim planı hazırlanır.","",
+"Astra açıksa serbest metinler için ayrıca ücretli onay istenir.","",
+"/kafe   15 sn • Çay molası • ücretsiz örnek",
 "/test   5 sn balon denemesi",
 "/durum   Son işlem ve motor",
 "/tekrar   Son sahneyi aç",
@@ -101,7 +102,7 @@ export default {
       if(!form)return problem("Form okunamadı. Bilgileri kurulum ekranından tekrar gönder.",400)
       if(!same(form.get("code"),env.KURULUM_KODU))return problem("Kurulum kodu eşleşmedi. Başında veya sonunda boşluk olup olmadığını kontrol et.")
       req=new Request(url,{method:"POST",body:botName(form.get("name")||"")})
-    } else if(!(["/hook","/video","/error","/probe"].includes(url.pathname) && req.method==="POST") &&
+    } else if(!(["/hook","/video","/error","/probe","/direction"].includes(url.pathname) && req.method==="POST") &&
         !(url.pathname==="/image.jpg" && req.method==="GET"))return no()
     try {return await env.STUDIO.getByName("kare-v1").fetch(req)}
     catch {return reply("Bağlantı kurulamadı.",503)}
@@ -163,7 +164,7 @@ export class Studio {
     const {origin,pathname}=new URL(req.url)
     if(pathname==="/kur")return this.setup(req,origin)
     if(origin!==await this.db.get("origin"))return no()
-    if(pathname==="/video" || pathname==="/error" || pathname==="/probe")return this.delivery(req,origin,pathname)
+    if(pathname==="/video" || pathname==="/error" || pathname==="/probe" || pathname==="/direction")return this.delivery(req,origin,pathname)
     if(pathname==="/image.jpg")return this.image(req)
     if(!same(req.headers.get("X-Telegram-Bot-Api-Secret-Token"),await this.db.get("hook")))return no()
     const u=await req.json(),cb=u.callback_query,m=cb?.message||u.message
@@ -191,11 +192,15 @@ export class Studio {
   }
   async preview(plan,photo=null,source=""){
     const id=random()
+    if(plan?.world==="stage"||plan?.objects?.length)return this.say("Bu eski taslak kaldırıldı. Yeni bir sahne yaz.")
+    const astra=plan?.type==="astra"
+    if(astra&&!astraEnabled(this.env))return this.say("Astra kapalı. /kafe ile hazır filmi dene.")
     await this.db.put("draft",{id,plan,photo,until:Date.now()+600000})
     await this.db.setAlarm(Date.now()+601000)
-    const text=photo?"5 sn • 720p • tahmini 0,50 USD\nGörsel ve açıklama Cloudflare üzerinden Alibaba Wan’a gider. Tek kullanımlık iş için geçici görsel bağlantısı açılır. GitHub’a gitmez. Ücret oluşabilir.":
-      (plan.type==="cinema"?summary(plan)+"\n"+source:describe(plan))+"\n\nOnaylarsan çizim verisi ve Worker adresi herkese açık GitHub dalına kaydedilir. Mesajın aslı ve sohbet kimliğin eklenmez."
-    await this.say(text,{reply_markup:{inline_keyboard:[[{text:photo?"Ücretli üret • 0,50 $":"Yayımla ve üret",callback_data:"ok:"+id},{text:"Vazgeç",callback_data:"no:"+id}]]}})
+    const text=astra?"GPT-6.3 Astra • "+plan.seconds+" sn\n"+plan.brief+"\n\nÜcretli API • En fazla 3 istek. Onaylarsan metin ve önizlemeler OpenAI’a gönderilir. Kod GitHub Actions’ta işlenir. Herkese açık kayıtta yalnızca tür, süre ve Worker adresi bulunur. Başarısız denemeler de ücretli olabilir.":
+      photo?"5 sn • 720p • tahmini 0,50 USD\nGörsel ve açıklama Cloudflare üzerinden Alibaba Wan’a gider. Tek kullanımlık iş için geçici görsel bağlantısı açılır. GitHub’a gitmez. Ücret oluşabilir.":
+      (plan.type==="cafe"?"Çay molası • Hazır 3B film • 15 sn\nAltı müşteri, çay içen çift ve kapıdan giren üç kişi. Müzik ve jestler, sesli diyalog yok. Astra kullanılmaz.":plan.type==="cinema"?summary(plan)+"\n"+source:describe(plan))+"\n\nOnaylarsan çizim verisi ve Worker adresi herkese açık GitHub dalına kaydedilir. Mesajın aslı ve sohbet kimliğin eklenmez."
+    await this.say(text,{reply_markup:{inline_keyboard:[[{text:astra?"Ücretli Astra ile üret":photo?"Ücretli üret • 0,50 $":"Yayımla ve üret",callback_data:"ok:"+id},{text:"Vazgeç",callback_data:"no:"+id}]]}})
   }
   async message(m,action,origin){
     const text=(m.text||"").trim(),now=Date.now()
@@ -204,7 +209,7 @@ export class Studio {
     if(!action && text==="/durum"){
       const draft=await this.db.get("draft")
       const state=busy?.status || (draft?.until>now?"Taslak onay bekliyor.":await this.db.get("status")) || "Hazır."
-      return this.say("Kare • 3B v2 · "+(astraEnabled(this.env)?"Astra açık":"Astra kapalı")+"\n"+state)
+      return this.say("Kare • 3B v3 · "+(astraEnabled(this.env)?"Astra açık":"Astra kapalı")+"\n"+state)
     }
     if(!action && text==="/serbest" && busy?.sha && !busy.sending && now>=busy.until-42*60000){
       await this.finish("Bekleme kaldırıldı. GitHub işi durmayabilir, eski sonuç iletilmez. /tekrar ile yeniden dene.")
@@ -216,6 +221,8 @@ export class Studio {
       if(!d || d.until<=now || ![ "ok:"+d.id,"no:"+d.id ].includes(action))return this.say("Taslak artık geçerli değil.")
       await this.db.delete("draft")
       if(action.startsWith("no:"))return this.say("Taslak silindi.")
+      if(d.plan?.world==="stage"||d.plan?.objects?.length)return this.say("Eski taslak kaldırıldı. Yeni bir sahne yaz.")
+      if(d.plan?.type==="astra"&&!astraEnabled(this.env))return this.say("Astra kapalı.")
       if(d.photo)return this.queue("photo",d.photo)
       await this.db.put("last",{plan:d.plan,until:now+86400000})
       return this.queue("commit",{plan:d.plan,id:d.id,origin})
@@ -223,6 +230,7 @@ export class Studio {
     if(text==="/sifirla"){await this.db.delete(["draft","last"]);return this.say("Sahne sıfırlandı. Yeni bir konu yaz.")}
     if(text==="/iptal"){await this.db.delete("draft");return this.say("Bekleyen taslak silindi.")}
     if(text==="/arsiv")return this.say(films.map((f,i)=>"/film "+(i+1)+" • "+f).join("\n"))
+    if(m.video||m.animation||m.document)return this.say("Bu sürüm metinden film üretir. Video dosyası işlenmedi. /kafe ile dene.")
     if(m.photo?.length){
       if(this.env.WAN_ENABLED!=="yes")return this.say("Fotoğraftan video ücretli ve şu an kapalı. Görsel işlenmedi.")
       const prompt=m.caption?.trim()
@@ -233,31 +241,45 @@ export class Studio {
     if(text.length>1200)return this.say("En fazla 1200 karakter kullan.")
     const draft=await this.db.get("draft"),last=await this.db.get("last")
     const prior=draft?.until>now?draft.plan:last?.until>now?last.plan:null
-    const prev=prior?.type==="cinema"?prior:null
+    const prev=prior?.type==="cinema"&&prior.world!=="stage"&&!prior.objects?.length?prior:null
     if(text==="/tekrar")return prior?this.preview(prior):this.say("Önce bir konu yaz.")
     if(/(?:github_pat_|sk-[a-z0-9_-]{12,}|\d{7,}:[a-z0-9_-]{16,})/i.test(text))return this.say("Anahtar gibi görünen metin işlenmedi.")
     if(text==="/yeni")return this.say("2B taslak için /yeni yazıp bir konu ekle. 3B için doğrudan konuyu yaz.")
     if(text.startsWith("/yeni "))return this.planAI("ai",text.slice(6))
-    if(/^\/(film|kopek|kelebek|klasik)\b/.test(text)||/^(kopek|kelebek)$/.test(norm(text))||
-       /[\n|]/.test(text)||/domino/.test(norm(text))){
+    if(/^\/(film|kopek|kelebek|klasik)\b/.test(text)){
       try{return this.preview(local(text.replace(/^\/klasik\s+/,"")))}
-      catch{if(text.startsWith("/")||/domino/.test(norm(text)))return this.say("Komut veya süre geçersiz. Örnek: 4 sn 12 domino.")}
+      catch{return this.say("Komut veya süre geçersiz. Örnek /klasik 4 sn 12 domino")}
     }
-    if(text.startsWith("/")&&!/^\/(test|ornek|3d|astra)( |$)/.test(text))return this.say(help)
+    if(text==="/kafe")return this.preview({type:"cafe",seconds:15})
+    if(/^\/(test|ornek)$/.test(text))return this.preview(parse(text),null,"Yerleşik Three.js")
+    if(text.startsWith("/")&&!/^\/(3d|astra)( |$)/.test(text))return this.say(help)
     const explicit=/^\/astra( |$)/.test(text)
-    const prompt=text.replace(/^\/(3d|astra)\s*/,"")
-    if(explicit&&!astraEnabled(this.env))return this.say("Ücretli Astra kapalı. 3B için konuyu doğrudan yaz.")
-    if(!prompt||/^(merhaba|selam|hey|yardim|tesekkurler|tamam)[!. ]*$/.test(norm(prompt)))return this.say(help)
-    if(!explicit){
-      let built
-      try{built=parse(prompt,prev)}catch{return this.say("3B süre 2–20 saniye olmalı.")}
-      if(built)return this.preview(built,null,"Yerleşik Three.js")
-      try{return this.preview(local(prompt))}catch{}
+    const prompt=text.replace(/^\/(3d|astra)\s*/,"").trim()
+    const s=norm(prompt)
+    if(!prompt||/^(merhaba|selam|hey|yardim|tesekkurler|tamam)[!. ]*$/.test(s))return this.say(help)
+    if(astraEnabled(this.env)&&!/^\/3d /.test(text)){
+      const edit=prior?.type==="astra"&&/^(simdi|biraz|daha|ayni|kamera|gece olsun|gunduz olsun|duzelt|degistir|ekle|cikar|devam|onceki|bunu|buna|sonuna|basina)/.test(s)
+      const brief=edit?prior.brief+"\n"+prompt:prompt
+      const duration=s.match(/(\d+)\s*(?:saniye|sn\b|s\b)/)
+      const seconds=duration?Number(duration[1]):edit?prior.seconds:15
+      if(seconds<2||seconds>20)return this.say("3B süre 2–20 saniye olmalı.")
+      if(brief.length>2300)return this.say("Taslak çok uzun. /sifirla ile baştan başla.")
+      return this.preview({type:"astra",seconds,brief})
     }
-    return this.planAI("director",{text:prompt,previous:prev,provider:explicit?"astra":"workers"})
+    if(explicit)return this.say("Astra kapalı. /kafe ile ücretsiz örneği dene.")
+    if(/^(kafe|cafe)$/.test(s)||(/\b(kafe|cafe)/.test(s)&&/cay/.test(s)&&/sarisin/.test(s)&&/esmer/.test(s)&&/(uc|3)\s*kisi/.test(s)&&/(alti|6)\s*kisi/.test(s)))
+      return this.preview({type:"cafe",seconds:15})
+    if(/^(kopek|kelebek|(\d+\s*(sn|saniye)\s+)?(\d+\s+)?domino)$/.test(s)){
+      try{return this.preview(local(text))}catch{return this.say("Örnek /klasik 4 sn 12 domino")}
+    }
+    let built
+    try{built=parse(prompt,prev)}catch{return this.say("3B süre 2–20 saniye olmalı.")}
+    if(built)return this.preview(built,null,"Yerleşik Three.js")
+    await this.db.delete("draft")
+    return this.say("Bu isteği hazır sahneler karşılamıyor. Film başlatmadım. "+(astraEnabled(this.env)?"Serbest metin için /3d olmadan yaz.":"Serbest üretim için Astra kapalı.")+" /kafe veya /test ile örnek deneyebilirsin.")
   }
   async planAI(kind,input){
-    if(input?.provider!=="astra"){
+    {
       if(!this.env.AI || this.env.WORKERS_AI_OFF==="yes")return this.say("Yapay zekâ planlaması kapalı. Balon, vapur, tramvay, araba veya roket yaz.")
       const day=Math.floor(Date.now()/86400000),budget=await this.db.get("budget")
       const count=budget?.day===day?budget.count:0
@@ -267,10 +289,10 @@ export class Studio {
     return this.queue(kind,input)
   }
   async queue(kind,input){
-    if(kind!=="director"&&kind!=="ai")await this.db.delete("draft")
+    if(kind!=="ai")await this.db.delete("draft")
     await this.db.put({task:{kind,input},busy:{until:Date.now()+900000,status:"İşleniyor…"}})
     await this.db.setAlarm(Date.now()+100)
-    await this.say(kind==="director"?"3B sahne tasarlanıyor • "+(input.provider==="astra"?"Astra":"Workers AI"):kind==="ai"?"Çizim planı hazırlanıyor…":kind==="photo"?"Video isteği başlatılıyor…":"GitHub’a aktarılıyor…")
+    await this.say(kind==="ai"?"Çizim planı hazırlanıyor…":kind==="photo"?"Video isteği başlatılıyor…":"GitHub’a aktarılıyor…")
   }
   async alarm(){
     const task=await this.db.get("task")
@@ -293,18 +315,16 @@ export class Studio {
     await this.db.setAlarm(Date.now()+901000)
     const {kind,input}=task
     try {
-      if(kind==="director"){
-        const plan=await direct(this.env,input)
-        await this.db.delete("busy")
-        return await this.preview(plan,null,input.provider==="astra"?"GPT-6.3 Astra":"Workers AI • 3B")
-      }
       if(kind==="ai"){
         const plan=await design(this.env.AI,input)
         await this.db.delete("busy")
         return await this.preview(plan)
       }
       if(kind==="photo")return await this.animate(input)
-      const {id,plan,origin}=input
+      if(kind!=="commit")return await this.finish("Eski taslak iptal edildi. Konuyu tekrar yaz.")
+      const {id,origin}=input
+      const custom=input.plan.type==="astra"
+      const plan=custom?{type:"astra",seconds:input.plan.seconds}:input.plan
       const bytes=new TextEncoder().encode(JSON.stringify({origin,plan},null,2)+"\n")
       const response=await this.github("/contents/sahneler/telegram/"+id+".json",{method:"PUT",
         body:JSON.stringify({branch,message:"Kare film "+id,content:btoa(String.fromCharCode(...bytes))})})
@@ -312,11 +332,11 @@ export class Studio {
       const sha=(await response.json()).commit.sha
       const status="GitHub Actions’a gönderildi.\nhttps://github.com/"+repo+"/commit/"+sha+"/checks"
       const until=Date.now()+45*60000
-      await this.db.put("busy",{sha,status,until})
+      await this.db.put("busy",{sha,status,until,...(custom?{brief:input.plan.brief,seconds:plan.seconds,stage:"write"}:{})})
       await this.db.setAlarm(Date.now()+180000)
       await this.say(status).catch(()=>{})
     }catch{
-      const msg={director:"3B plan hazırlanamadı. Balon, vapur, araba, tramvay veya roketle tekrar dene. Otomatik ikinci istek yapılmadı.",ai:"Çizim planı oluşturulamadı. Daha kısa bir fikir dene veya /arsiv yaz.",
+      const msg={ai:"Çizim planı oluşturulamadı. Daha kısa bir fikir dene veya /arsiv yaz.",
         photo:"Video alınamadı. Yeniden denemeden önce Cloudflare kullanımını kontrol et. Otomatik tekrar yapılmadı.",
         commit:"GitHub’a aktarım doğrulanamadı. Dalı, son commit’i ve Contents yazma iznini kontrol et."}
       await this.finish(msg[kind])
@@ -347,13 +367,15 @@ export class Studio {
         if(me.id!==await this.db.get("bot") || hook.url!==origin+"/hook")return reply("WEBHOOK",409)
         const chat=await this.telegram("getChat",{chat_id:owner})
         if(chat.id!==owner || chat.type!=="private")return reply("CHAT",409)
-        return new Response("ok",{headers:{"Cache-Control":"no-store","X-Kare-Version":"3d-v2"}})
+        return new Response("ok",{headers:{"Cache-Control":"no-store","X-Kare-Version":"3d-v3"}})
       }catch(err){return reply("TELEGRAM_"+(err.code||"NETWORK"),502)}
     }
     const current=await this.db.get("busy")
     if(current?.sha!==job.sha || current.sending)return no()
-    await this.db.put("busy",{...job,sending:true})
-    if(path==="/error"){await this.finish("Video kontrolü geçemedi.\n"+job.status);return reply()}
+    if(path==="/direction")return this.direction(req,current)
+    if(path==="/video"&&current.brief&&current.stage!=="accepted")return no()
+    await this.db.put("busy",{...current,sending:true})
+    if(path==="/error"){await this.finish((current.brief?"Astra üretimi veya görsel kontrol tamamlanamadı. Otomatik yeniden deneme yok.":"Video kontrolü geçemedi.")+"\n"+current.status);return reply()}
     try{
       const film=await req.blob()
       if(film.size<64 || film.size>48000000 || await film.slice(4,8).text()!=="ftyp")throw new Error("mp4")
@@ -369,6 +391,26 @@ export class Studio {
       await this.finish("Video Telegram’a teslim edilemedi. /tekrar ile son planı yeniden açabilirsin.")
       return reply("TELEGRAM_"+(err.code||"NETWORK"),502)
     }
+  }
+  async direction(req,job){
+    if(!job?.brief||!astraEnabled(this.env)||!(Number(req.headers.get("Content-Length"))>0&&Number(req.headers.get("Content-Length"))<1200000))return no()
+    const data=await req.json().catch(()=>null)
+    const {stage,images=[],failure=""}=data||{}
+    if(!["write","review","verify"].includes(stage)||!Array.isArray(images)||!["","compile","empty"].includes(failure))return no()
+    if(stage==="write"?(images.length||failure):(failure?images.length||stage==="verify":images.length!==6))return no()
+    if(images.some(v=>typeof v!=="string"||v.length>190000||!v.startsWith("/9j/")||!/^[A-Za-z0-9+/=]+$/.test(v)))return no()
+    const current=await this.db.get("busy")
+    if(current?.sha!==job.sha||current.stage!==stage||current.sending||current.until<=Date.now())return no()
+    const status={write:"Astra sahneyi yazıyor.",review:"Astra önizlemeleri inceliyor.",verify:"Astra düzeltmeyi kontrol ediyor."}[stage]
+    await this.db.put("busy",{...current,stage:"pending",status})
+    try{
+      const result=await direct(this.env,current,{stage,images,failure})
+      const active=await this.db.get("busy")
+      if(active?.sha!==job.sha||active.sending||active.stage!=="pending")return no()
+      const next=result.decision==="accept"?"accepted":result.decision==="decline"?"declined":stage==="write"?"review":"verify"
+      await this.db.put("busy",{...active,stage:next,source:result.code||"",status:next==="accepted"?"Görsel kontrol geçti. Film hazırlanıyor.":next==="declined"?"Sahne onaylanmadı.":"Önizleme hazırlanıyor."})
+      return Response.json(result,{headers:{"Cache-Control":"no-store"}})
+    }catch{return reply("ASTRA",502)}
   }
   async image(req){
     const d=await this.db.get("image")

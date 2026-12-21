@@ -100,6 +100,16 @@ vector<unsigned char> render(Shot &sh,int W,int H){
    if(theme==3){air=V{43,45,84};glint*=.2f;}
    if(theme==1)air=V{132,192,211};
    color=mix(color,air,haze)+V{52,25,8}*(glint*glint*sat((dist-8)/65));
+   if(theme==4){
+     V key=V{-.53f,.74f,.42f}.unit();
+     float soft=sat((n.dot(key)+.33f)*.75f);
+     float bounce=sat(n.x*.68f+n.y*.39f+n.z*.52f);
+     float edge=powf(1-sat(facing),3.f)*sat(n.y*.65f-n.z*.42f+.27f);
+     V light=V{.54f,.52f,.59f}+V{.51f,.45f,.36f}*soft+V{.10f,.14f,.22f}*bounce;
+     color=tr.col*light+V{5,3,7}+V{68,43,21}*edge;
+     if(tr.glow>0)color=tr.col*tr.glow;
+     color=mix(color,{78,45,65},.018f*max(0.f,dist-3.f));
+   }
    float ix=v.y/det,iy=-v.x/det,jx=-u.y/det,jy=u.x/det;
    for(int y=yl;y<=yh;y++)for(int x=xl;x<=xh;x++){
     float i=(x-l.x)*ix+(y-l.y)*iy,j=(x-l.x)*jx+(y-l.y)*jy;
@@ -149,8 +159,9 @@ vector<unsigned char> render(Shot &sh,int W,int H){
 }
 int main(int argc,char** argv){
  if(argc<3)return 1;
- int n;read1(n);scene.resize(n);
- for(auto &g:scene){int k;read1(k);g.resize(k);for(auto &t:g)read1(t);}
+ int n;read1(n);if(n<1||n>4500)return 2;scene.resize(n);
+ int budget=680000;
+ for(auto &g:scene){int k;read1(k);if(k<0||k>budget)return 2;budget-=k;g.resize(k);for(auto &t:g)read1(t);}
  int frames;read1(frames);read1(theme);if(frames<48||frames>480)return 2;
  vector<Shot> shots(frames);
  for(auto &s:shots){read1(s.cam);read1(s.f);read1(s.t);s.obj.resize(n);for(auto &m:s.obj)read1(m);}

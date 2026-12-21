@@ -45,25 +45,39 @@ def receive(opener, request, stage, timeout):
         sys.exit(f"{stage} bağlantısı kurulamadı veya zaman aşımı")
 
 
-def publish(origin, success, probe=False):
+def identity(origin):
     opener = build_opener(NoRedirect())
     url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
     url += ("&" if "?" in url else "?")+"audience="+quote(origin,safe="")
     req = Request(url,headers={"Authorization":"Bearer "+os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]})
     with receive(opener,req,"GitHub OIDC",20) as r:
         jwt = json.load(r)["value"]
+    return opener,"Bearer "+jwt
+
+
+def direction(origin,data):
+    opener,auth=identity(origin)
+    req=Request(origin+"/direction",data=json.dumps(data,separators=(",",":")).encode(),
+                headers={"Authorization":auth,"Content-Type":"application/json"})
+    with receive(opener,req,"Worker",235) as response:
+        require(response.status==200)
+        return json.loads(response.read(160000))
+
+
+def publish(origin, success, probe=False):
+    opener,auth=identity(origin)
     video = OUT/"film.mp4"
     send = success and video.is_file() and 64 < video.stat().st_size <= 48_000_000
     if probe:
         require(send)
     req = Request(origin+("/probe" if probe else "/video" if send else "/error"),data=video.read_bytes() if send else b"",
-                  headers={"Authorization":"Bearer "+jwt,"Content-Type":"video/mp4"})
+                  headers={"Authorization":auth,"Content-Type":"video/mp4"})
     if probe:
         req.add_header("X-Kare-Commit",os.environ["GITHUB_SHA"])
     with receive(opener,req,"Worker",100) as r:
         require(r.status==200 and r.read(10)==b"ok")
         if probe:
-            require(r.headers.get("X-Kare-Version")=="3d-v2")
+            require(r.headers.get("X-Kare-Version")=="3d-v3")
     require(send or not success)
     print("Probe OK • OIDC, MP4, webhook, private chat" if probe else "Worker OK")
 
@@ -75,7 +89,12 @@ def main(task):
             print("blender="+("yes" if "domino" in plan.get("story","") else "no"),file=out)
     elif task=="build":
         from .film import build
-        info=build(plan,OUT)
+        if plan["type"]=="astra":
+            require(not probe)
+            from .sinema.studio import produce
+            info=produce(plan,OUT,lambda data: direction(origin,data))
+        else:
+            info=build(plan,OUT)
         print(info)
         require(info["audio"] and int(info["frames"])>0)
     elif task=="send":

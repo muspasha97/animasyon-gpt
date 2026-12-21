@@ -28,6 +28,12 @@ for pan in [.11,.89]:
         fire=np.clip((t-5.38*seconds/15)*6,0,1)*np.clip((8.0*seconds/15-t)*3,0,1)
         if sys.argv[2]!='valley': fire=.2+.15*np.sin(t*2)
         mix(noise*amp*(.09+.65*fire+.13*np.cos(.66*t)**2),pan)
+if sys.argv[2]=="cafe":
+    # Glass on porcelain, and two tones as the door swings open.
+    for at,f,pan,g in [(5.89,1960,.22,.08),(8.17,2217,.77,.075),(7.79,987,.49,.049),(7.95,1318,.51,.037)]:
+        x=np.maximum(0,t-at)
+        mix(g*(1-np.exp(-x*1600))*np.exp(-x*(10 if f>1800 else 4))*
+            (np.sin(2*np.pi*f*x)+.46*np.sin(2*np.pi*2.37*f*x)),pan)
 for delay,g in [(.19,.17),(.284,.11),(.432,.087)]:
     i=int(sr*delay)
     y[:,i:]+=y[::-1,:-i]*g

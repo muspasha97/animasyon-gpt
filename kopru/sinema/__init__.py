@@ -34,29 +34,38 @@ def validate(plan):
 
 
 def build(plan, folder):
-    from motor import media
-    validate(plan)
-    target = (folder/"film.mp4").resolve()
+    if plan.get("type")=="cafe":
+        check(plan=={"type":"cafe","seconds":15})
+        script=[ROOT/"shoot.cjs",json.dumps(plan),"./cafe.cjs"]
+    else:
+        validate(plan)
+        script=[ROOT/"vadi.cjs",json.dumps(plan)]
     sec = plan["seconds"]
     with tempfile.TemporaryDirectory() as tmp:
         run = lambda cmd, **kw: subprocess.run(cmd, cwd=tmp, check=True, timeout=160, **kw)
         with open(Path(tmp)/"scene.bin", "wb") as out:
-            run(["node", ROOT/"vadi.cjs", json.dumps(plan)], stdout=out)
+            run(["node", *script], stdout=out)
         run(["g++","-O3","-ffast-math","-fopenmp","-std=c++17",ROOT/"cekim.cpp","-o","render"])
-        run([sys.executable,ROOT/"ses.py",str(sec),plan["world"]])
-        with open(Path(tmp)/"scene.bin","rb") as src, subprocess.Popen(
-            ["./render","1920","1080"],cwd=tmp,stdin=src,stdout=subprocess.PIPE,
-            env={**os.environ,"OMP_NUM_THREADS":"3"}) as renderer:
-            try:
-                subprocess.run([media.tool("ffmpeg"),"-nostdin","-v","error","-y","-f","rawvideo","-s","1920x1080",
-                    "-framerate","24","-pix_fmt","rgb24","-i","pipe:0","-i","ses.wav","-vf",
-                    f"scale=1280:720:flags=lanczos,fade=in:d=0.18,fade=out:st={sec-.35}:d=0.35",
-                    "-threads","3","-c:v","libx264","-pix_fmt","yuv420p","-crf","17","-preset","fast",
-                    "-c:a","aac","-b:a","160k","-movflags","+faststart",target],
-                    cwd=tmp,stdin=renderer.stdout,check=True,timeout=1000)
-            finally:
-                renderer.stdout.close()
-            check(renderer.wait(timeout=15)==0)
+        return encode(folder,tmp,sec,plan.get("world","cafe"),["./render","1920","1080"])
+
+
+def encode(folder,tmp,sec,world,command):
+    from motor import media
+    target=(folder/"film.mp4").resolve()
+    subprocess.run([sys.executable,ROOT/"ses.py",str(sec),world],cwd=tmp,check=True,timeout=120)
+    with open(Path(tmp)/"scene.bin","rb") as src, subprocess.Popen(
+        command,cwd=tmp,stdin=src,stdout=subprocess.PIPE,
+        env={**os.environ,"OMP_NUM_THREADS":"3"}) as renderer:
+        try:
+            subprocess.run([media.tool("ffmpeg"),"-nostdin","-v","error","-y","-f","rawvideo","-s","1920x1080",
+                "-framerate","24","-pix_fmt","rgb24","-i","pipe:0","-i","ses.wav","-vf",
+                f"scale=1280:720:flags=lanczos,fade=in:d=0.18,fade=out:st={sec-.35}:d=0.35",
+                "-frames:v",str(sec*24),"-threads","3","-c:v","libx264","-pix_fmt","yuv420p","-crf","17","-preset","fast",
+                "-c:a","aac","-b:a","160k","-movflags","+faststart",target],
+                cwd=tmp,stdin=renderer.stdout,check=True,timeout=1000)
+        finally:
+            renderer.stdout.close()
+        check(renderer.wait(timeout=15)==0)
     info = media.check(target,sec)
     check(info["audio"] and int(info["frames"]) == sec*24 and target.stat().st_size < 48_000_000)
     media.write(folder/"kontrol.json",info)

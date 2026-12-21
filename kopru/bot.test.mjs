@@ -239,30 +239,61 @@ test("Ücretli çağrı anahtar olsa bile kendiliğinden başlamaz",async()=>{
   await push(1,"/astra bir sahne")
   assert.match(log.at(-1)[1].text,/kapalı/)
   assert(!db.has("task"))
-  bot.env.AI={run:async()=>({response:{...sample,cmd:"bad"}})}
   await push(1,"Kek üstünde mumların dansı")
-  assert.equal(db.get("task").input.provider,"workers")
-  await bot.alarm()
-  assert.deepEqual(db.get("draft").plan,sample)
-  db.put("budget",{day:Math.floor(Date.now()/86400000),count:12})
-  await push(1,"Kek üstünde mumların dansı")
-  assert(!db.has("task"))
-  assert.match(log.at(-1)[1].text,/12/)
-})
-test("Astra yanıtı yalnızca sınırları doğrulanan sahne verisine dönüşür",async()=>{
-  const real=globalThis.fetch
-  globalThis.fetch=async(url,o)=>{
-    assert.equal(url,"https://api.openai.com/v1/responses")
-    assert.equal(JSON.parse(o.body).store,false)
-    assert.equal(JSON.parse(o.body).model,"gpt-6.3-astra")
-    return Response.json({status:"completed",output:[{content:[{type:"output_text",text:JSON.stringify({...sample,cmd:"bad"})}]}]})
-  }
-  try{
-    const p=await direct({ASTRA_ENABLED:"yes",OPENAI_API_KEY:"mock"},{provider:"astra",text:"Vadi"})
-    assert.deepEqual(p,sample)
-  }finally{globalThis.fetch=real}
-  for(const bad of [{world:"stage"},{objects:[{shape:"script"}]},{seconds:30},{lens:"__proto__"}])assert.throws(()=>validateScene({...sample,...bad}))
+  assert(!db.has("task")&&!db.has("draft"))
+  assert.match(log.at(-1)[1].text,/başlatmadım/)
+  await push(1,"/kafe")
+  assert.deepEqual(db.get("draft").plan,{type:"cafe",seconds:15})
+  await push(1,"Sarışın siyah giyinmiş bir kız ve esmer beyaz giyinmiş bir erkek siyah gri kırmızı bir kafede çay içiyorlar kafede altı kişi var ve üç kişi yeni giriyor")
+  assert.equal(db.get("draft").plan.type,"cafe")
+  await push(1,"bir kadın tramvaya binsin")
+  assert(!db.has("draft"))
   assert.equal(parse("20 saniye mavi araba").world,"road")
   assert.equal(parse("İstanbul Boğazı'nda gün batımında vapur").light,"sunset")
-  assert.equal(parse("roket havalansın").world,"launch")
+  for(const bad of [{world:"stage"},{objects:[{shape:"script"}]},{seconds:30},{lens:"__proto__"}])assert.throws(()=>validateScene({...sample,...bad}))
+})
+test("Astra onay, özel metin, altı kare, düzeltme, tekrar koruması",async()=>{
+  const {bot,db,push,log}=studio()
+  db.put("owner",1)
+  Object.assign(bot.env,{OPENAI_API_KEY:"mock",ASTRA_ENABLED:"yes"})
+  const real=globalThis.fetch
+  const events=[]
+  globalThis.fetch=async(url,o)=>{
+    assert.equal(url,"https://api.openai.com/v1/responses")
+    const b=JSON.parse(o.body)
+    assert.equal(b.store,false)
+    assert.equal(b.model,"gpt-6.3-astra")
+    const content=b.input[0].content
+    assert.match(content[0].text,/gizli/)
+    events.push(content.length-1)
+    const answer=events.length<3?{decision:"replace",code:"module.exports=()=>{}"}:{decision:"accept",code:""}
+    return Response.json({status:"completed",output:[{content:[{type:"output_text",text:JSON.stringify(answer)}]}]})
+  }
+  try{
+    await push(1,"gizli bir kafe ve tramvay")
+    await push(1,"Şimdi daha yakın olsun")
+    assert.equal(db.get("draft").plan.type,"astra")
+    assert.match(log.at(-1)[1].text,/Ücretli/)
+    assert(!db.has("task"))
+    await push(1,"","ok:"+db.get("draft").id)
+    await bot.alarm()
+    assert.equal(events.length,0)
+    const commit=log.find(r=>r[1]?.method==="PUT")
+    assert.deepEqual(JSON.parse(Buffer.from(JSON.parse(commit[1].body).content,"base64").toString()),{origin,plan:{type:"astra",seconds:15}})
+    const request=(stage,images=[])=>{
+      const body=JSON.stringify({stage,images})
+      return new Request(origin+"/direction",{method:"POST",body,headers:{"Content-Length":String(body.length)}})
+    }
+    const step=(stage,images)=>bot.direction(request(stage,images),db.get("busy"))
+    assert.equal((await bot.fetch(request("write"))).status,403)
+    assert.equal((await step("write")).status,200)
+    assert.equal((await step("write")).status,403)
+    assert.equal((await step("review")).status,403)
+    const images=Array(6).fill("/9j/AA==")
+    assert.equal((await step("review",images)).status,200)
+    assert.equal((await step("verify",images)).status,200)
+    assert.equal((await step("verify",images)).status,403)
+    assert.equal(db.get("busy").stage,"accepted")
+    assert.deepEqual(events,[0,6,6])
+  }finally{globalThis.fetch=real}
 })

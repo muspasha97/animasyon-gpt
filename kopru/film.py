@@ -20,6 +20,10 @@ def require(condition):
 def validate(p):
     require(type(p) is dict)
     mode = p.get("type")
+    if mode in ("cafe","astra"):
+        require(set(p)=={"type","seconds"} and type(p["seconds"]) is int)
+        require(p["seconds"]==15 if mode=="cafe" else 2<=p["seconds"]<=20)
+        return p
     if mode == "cinema":
         from .sinema import validate as cinema
         return cinema(p)
@@ -138,7 +142,9 @@ def build(p, folder):
     validate(p)
     folder = Path(folder)
     folder.mkdir(exist_ok=True,parents=True)
-    if p["type"]=="cinema":
+    if p["type"]=="astra":
+        raise ValueError("İmzalı iş gerekli")
+    if p["type"] in ("cinema","cafe"):
         from .sinema import build as cinema
         return cinema(p,folder)
     from motor import hikaye, sinema, media

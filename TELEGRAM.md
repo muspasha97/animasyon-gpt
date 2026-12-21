@@ -32,39 +32,33 @@ Cloudflare’ın verdiği `https://kare-telegram-hibrit.<alt-alanın>.workers.de
 
 ## 5. 3B sohbeti dene
 
-Önceden bağladığın botu tekrar eşleştirmen gerekmez. `/durum` yanıtında **3B v2** görünür. `/test` mesajı 5 saniyelik Kapadokya taslağı açar. **Yayımla ve üret** onayından sonra GitHub Actions filmi derler, ses ve kare kontrolünden geçirir ve Worker yalnızca eşleşmiş özel sohbete yollar.
+Mevcut botu tekrar eşleştirme. `/durum` yanıtı **3B v3** olmalı. `/kafe` ile 15 saniyelik hazır film taslağını açıp **Yayımla ve üret** seç. Altı müşteri oturur, iki kişi sırayla çay içer ve üç kişi daha girer. Konuşma görsel olarak canlandırılır. Ses kanalında müzik ve ortam efektleri vardır.
 
 | Mesaj | Sonuç |
 | --- | --- |
-| 15 saniye Kapadokya’da kırmızı balon | Three.js ile üç planlı film |
-| Gece olsun, kamerayı yaklaştır | Son sahnenin ışığını ve kamerasını değiştirir |
-| 20 sn İstanbul Boğazı’nda vapur, gün batımı | Su ve sahil, hareketli vapur |
-| Mavi araba, geniş açı | Dağ yolu |
-| Gece kırmızı tramvay | Orman ve raylar |
-| Roket havalansın | Dağların üzerinde yükseliş |
-| /tekrar | Son taslağı veya 24 saat içindeki son onaylı planı yeniden açar |
-| /iptal veya /sifirla | Taslağı siler veya kayıtlı son sahneyi de unutur |
-| /durum | Sürüm, Astra durumu ve son işlem |
-| /serbest | GitHub aktarımından 3 dakika sonra takılmış beklemeyi kaldırır. Artık eski işin MP4’ü kabul edilmez |
-| /kopek | 7 sn Çiçekçinin Çırağı |
-| /arsiv ve /film 5 | Hazır filmler ve Fener |
-| /klasik 3 sn tramvay | Önceki yerleşik motor |
-| 4 sn 12 domino | Blender fizik sahnesi |
-| /yeni Gece çamların üzerinden bir roket yükselsin | Önceki Workers AI 2B taslağı |
+| /kafe | Hazır üç boyutlu kafe animasyonu, model çağrısı yok |
+| /test | 5 saniyelik balon filmi, model çağrısı yok |
+| /3d 15 sn Kapadokya’da kırmızı balon | Yerleşik Three.js balon sahnesi |
+| /3d Gece olsun, kamerayı yaklaştır | Önceki yerleşik planı değiştir |
+| /tekrar · /iptal · /sifirla | Son planı aç, taslağı iptal et veya hafızayı sil |
+| /arsiv · /film 5 · /kopek | Önceki filmler |
+| /klasik 4 sn 12 domino | Blender fizik sahnesi |
+| /yeni Gece çamların üzerinde roket | Workers AI ile 2B plan |
 
-3B filmler 2–20 sn, 1280 × 720, 24 kare/sn. Ön izleme bir metin taslağıdır. Varsayılan 15 saniye. Renkler kırmızı, mavi, yeşil, sarı, pembe, beyaz ve siyah. Yakın çekim, geniş açı, çevresinde dön ve üç plan seçeneklerini kullan. Son taslağın düğmesi 10 dakika çalışır. Aynı sahneye ait düzenlemeler son ayarları korur.
+3B motor 2–20 saniye, 1280 × 720 ve 24 kare/sn kullanır. Metin taslağı 10 dakika geçerlidir. Hazır planlar yalnız belirtilen sahne ve parametreleri destekler. Video yüklemek yerine konu yaz. Hassas içerik paylaşma.
 
 ## 6. Model ve kullanım
 
-- Beş yerleşik sahnede model çağrısı yoktur. Diğer konularda bot, önceki basit motoru veya bağlı Workers AI üzerinden sınırlı bir 3B sahne planını kullanır. Model, geometrik parçalar ile hareket komutları üretir. Bazı fikirler bu biçime sığmayabilir. Kod çalıştırma veya serbest metin yayımlama yetkisi verilmez.
-- `/yeni` ve yapay zekâ gerektiren düz metinler Cloudflare’a gider. Workers AI için bu bot günde toplam en çok 12 taslak isteği yapar. Bu, paylaşılan hesap kotasının veya ücretli plandaki diğer kullanımların sınırı değildir. Ücretsiz planın kotasını kontrol et. Modeli tamamen kapatmak için `WORKERS_AI_OFF=yes` ayarla.
-- Astra varsayılan olarak kapalıdır. Yalnız ücretli kullanımı ayrıca seçtiğinde Cloudflare Worker çalışma zamanı sırrı `OPENAI_API_KEY` ve `ASTRA_ENABLED=yes` birlikte gerekir. Bundan sonra yalnızca `/astra` ile başlayan istekler ücretli Responses API'ye gider. Önceki 3B plan ve konu OpenAI'a iletilir. Her talep tek çağrı, en fazla 5000 çıktı tokenı. Model planlama sırasında ücrete neden olabilir. Yayımlamayı iptal etmek bu ücreti geri almaz. Anahtarı mesajla gönderme veya depoya ekleme.
-- Yeni çizim motoru `kopru/sinema` içinde. Three.js r161, MIT lisansıyla birlikte sabitlenmiştir. Sahne programını hem Worker hem Python denetler. Otomatik kontroller dosya, süre, kareler ve ses üzerindedir. Sanatsal kalite değerlendirmesi için görüntüyü izle.
-- `probe: true` içeren bakım denemeleri GitHub imzasını, MP4'ü, webhook'u ve eşleşmiş sohbet erişimini sınar. Telegram'a mesaj göndermez. Normal teslimde bekleyen işin commit kimliği ayrıca eşleşmelidir.
+- Astra kapalıyken normal metinde balon, vapur, tramvay, otomobil, roket ve kafe örneği gibi hazır planlar kullanılabilir. Eski genel geometrik sahne seçeneği kaldırıldı. Desteklenmeyen konularda bot bilgi verir. Taslağın adını kontrol et.
+- **Astra ayrı ücretlidir ve varsayılan olarak kapalıdır.** Ücretsiz kullanım için ayar ekleme. Ücretli erişimi seçersen Cloudflare Worker çalışma zamanı sırrı `OPENAI_API_KEY` ile `ASTRA_ENABLED=yes` gerekir. /durum ayarların varlığını bildirir, API erişimini sınamaz. Düz metin ve `/astra` bir taslak oluşturur. Yeni konu için `/sifirla` kullanabilirsin. Yalnız **Ücretli Astra ile üret** onayından sonra o işin imzalı GitHub isteği OpenAI çağrısını başlatabilir. `/kafe`, `/3d` ve `/test` bu yolu atlar.
+- GPT-6.3 Astra için iş başına en çok üç Responses isteği yapılır. Sahneye özel Three.js kodu, altı kare üzerinden denetim ve gerekirse bir düzeltmenin son kontrolü. Derlenemeyen ilk denemede görsel yerine hata türü gider. Çıktı sınırları sırasıyla 14000, 14000, 1200 tokendir. Bunlar parasal bütçe sınırı değildir. Harcama oluşan iş başarısız olabilir. Son denetim reddederse video gönderilmez. Örneklenen kareler tüm hataları yakalayamaz.
+- İstek metni ve önizlemeler OpenAI’a gider. Worker son planı 24 saat boyunca tekrar kullanabilir. Silmek için `/sifirla` yaz. Açık Astra iş kaydı yalnız tür, süre ve Worker adresini içerir. Kod kısa ömürlü GitHub Actions ortamında işlenir. Model anahtarı Cloudflare’da kalır. Üretilen kaynak kod ağsız, salt okunur, yetkisiz ve kaynakları sınırlı bir Docker konteynerinde çalışır. Ayrı konteyner aynı sahne verisinden kare üretir. Makinede yalnız sabit boyutlu ham piksel akışı kodlanır.
+- `/yeni` için Workers AI günde en çok 12 taslak isteği alır. Devre dışı bırakmak için `WORKERS_AI_OFF=yes` ayarla. Bu sınır diğer hizmetlere uygulanmaz.
+- `kopru/sinema` içinde Three.js r161 MIT lisansı, karakter iskeletleri, sahne araçları ve CPU çizicisi bulunur. `tests/test_studio.py` GitHub Actions’ta gerçek Docker ve örnek model yanıtlarıyla kurtarma ve görüntü denetimi akışını sınar. `probe: true` bakım denemeleri GitHub imzası, Worker sürümü, MP4, webhook ve eşleşmiş sohbet erişimini denetler. Telegram’a video göndermez.
 
 ## Gizlilik, kullanım ve ücret
 
-- **Depo herkese açık.** Onaylanan sahne tarifi, renkler, nesne seçimleri, zamanlama ve Worker’ın alan adı Git geçmişinde kalır. Kaynaklardan video yeniden üretilebilir. GitHub’a kişisel içerik koyma. Bot sohbet kimliğini, Telegram token’ını, ham metni veya MP4 dosyasını depoya yazmaz. Çalışma kayıtlarında kaynak sahnenin ayrıntıları görünebilir.
+- **Depo herkese açık.** Hazır motor için onaylanan sahne tarifi, renkler, nesne seçimleri, zamanlama ve Worker’ın alan adı Git geçmişinde kalır. Hazır sahneler kaynaklardan yeniden üretilebilir. GitHub’a kişisel içerik koyma. Bot sohbet kimliğini, Telegram token’ını, ham metni veya MP4 dosyasını depoya yazmaz. Çalışma kayıtlarında kaynak sahnenin ayrıntıları görünebilir.
 - `/yeni` sonrasında yazılan metin planlama için Cloudflare Workers AI’a gider. Üretim onayından önce planlama kotası kullanılır. Hazır motor ve arşiv için yapay zekâ gerekmez. ChatGPT Plus veya OpenAI API anahtarı gerekmez. Cloudflare Free kotaları ve GitHub Actions kullanım şartları geçerlidir.
 - Bu akış kendi animasyon yazılımının kaynaklarını sürümlemek, derlemek, test etmek ve sonucunu sahibine iletmek içindir. Genel amaçlı render servisi olarak kullanma. Yoğun üretimi kendi çalıştırıcına taşı. GitHub uygulama kimliğini doğrulayan bölüm `kopru/oidc.mjs`, teslimi yapan bölüm `kopru/yayin.py` içindedir.
 - **Fotoğraftan video varsayılan olarak kapalıdır.** Etkinleştirmeden önce [Wan 2.7 fiyatlarını](https://developers.cloudflare.com/ai/models/alibaba/wan-2.7-i2v/) ve hesabının ödeme koşullarını incele. Ücretli deneme istersen erişimi olan bir Cloudflare hesabında `WAN_ENABLED` değerini `yes` yap. Kullanım hakkın olan bir çizimi Telegram’da fotoğraf olarak gönder, açıklamaya hareketi yaz. Ücretli düğmeye dokunursan Telegram’daki fotoğraf 10 dakikaya kadar gizli bir URL üzerinden Cloudflare ve Alibaba’ya iletilir. Bu mod GitHub’ı atlar. 5 sn, 720p için 19 Aralık 2026 liste bedeli yaklaşık 0,50 ABD doları. Model sonucunu veya ücreti garanti etmez. Üretim yarıda kalsa bile ücret oluşabilir. Erişimi kapatmak için değişkeni kaldır.
