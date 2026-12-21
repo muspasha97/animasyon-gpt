@@ -1,0 +1,8 @@
+{
+  "origin": "https://kare-telegram-hibrit.muspasha97.workers.dev",
+  "plan": {
+    "type": "cafe",
+    "seconds": 15
+  },
+  "probe": true
+}
